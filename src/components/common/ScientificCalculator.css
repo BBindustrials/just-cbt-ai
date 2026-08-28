@@ -1,0 +1,152 @@
+/* ============================================
+   SCIENTIFIC CALCULATOR STYLES
+   ============================================ */
+
+.scientific-calculator {
+  background: #1a2332;
+  border-radius: 12px;
+  padding: 16px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.calc-display {
+  background: #0f172a;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  min-height: 70px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.calc-expression {
+  color: #64748b;
+  font-size: 0.85rem;
+  font-family: 'Courier New', monospace;
+  min-height: 20px;
+  word-break: break-all;
+  text-align: right;
+  width: 100%;
+}
+
+.calc-result {
+  color: #ffffff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-family: 'Courier New', monospace;
+  word-break: break-all;
+  text-align: right;
+  width: 100%;
+}
+
+.calc-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.calc-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.calc-btn {
+  padding: 10px 4px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: "Times New Roman", Times, serif;
+  text-align: center;
+  min-height: 40px;
+}
+
+.calc-btn:hover:not(.empty) {
+  transform: scale(1.02);
+}
+
+.calc-btn:active:not(.empty) {
+  transform: scale(0.95);
+}
+
+.calc-btn.number {
+  background: #334155;
+  color: #f1f5f9;
+}
+
+.calc-btn.number:hover {
+  background: #475569;
+}
+
+.calc-btn.operator {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.calc-btn.operator:hover {
+  background: #0369a1;
+}
+
+.calc-btn.scientific {
+  background: #1e293b;
+  color: #94a3b8;
+  font-size: 0.7rem;
+}
+
+.calc-btn.scientific:hover {
+  background: #334155;
+  color: #e2e8f0;
+}
+
+.calc-btn.special {
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.calc-btn.special:hover {
+  background: #d97706;
+}
+
+.calc-btn.special.danger {
+  background: #ef4444;
+}
+
+.calc-btn.special.danger:hover {
+  background: #dc2626;
+}
+
+.calc-btn.empty {
+  background: transparent;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .scientific-calculator {
+    padding: 12px;
+    max-width: 100%;
+  }
+
+  .calc-btn {
+    font-size: 0.75rem;
+    min-height: 35px;
+    padding: 6px 2px;
+  }
+
+  .calc-result {
+    font-size: 1.3rem;
+  }
+
+  .calc-btn.scientific {
+    font-size: 0.6rem;
+  }
+}

@@ -1,0 +1,1142 @@
+/* eslint-disable react-hooks/exhaustive-deps */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable react-hooks/immutability */
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '../../services/supabase/supabaseClient';
+import { useAuth } from '../../contexts/AuthContext';
+import { FormModal } from '../../components/common/FormModal';
+import './PlatformAdminDashboard.css';
+
+interface Institution {
+  id: string;
+  name: string;
+  abbreviation: string;
+  type: string;
+  subscription_status: string;
+  subscription_expires_at: string | null;
+  max_lecturers: number;
+  max_students: number;
+  created_at: string;
+  contact_email: string | null;
+  phone: string | null;
+  is_active: boolean;
+}
+
+interface InviteLink {
+  id: string;
+  institution_id: string;
+  invite_code: string;
+  full_link: string;
+  created_at: string;
+  expires_at: string;
+  is_used: boolean;
+  used_at: string | null;
+  used_by: string | null;
+  status: 'active' | 'expired' | 'used';
+}
+
+interface MessageWithLink {
+  type: 'success' | 'error' | 'info';
+  text: string;
+  link?: string;
+  linkLabel?: string;
+}
+
+export const PlatformAdminDashboard = () => {
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+  
+  // State
+  const [institutions, setInstitutions] = useState<Institution[]>([]);
+  const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showInviteLinksModal, setShowInviteLinksModal] = useState(false);
+  const [selectedInstitution, setSelectedInstitution] = useState<Institution | null>(null);
+  const [selectedInstitutionInvites, setSelectedInstitutionInvites] = useState<InviteLink[]>([]);
+  const [message, setMessage] = useState<MessageWithLink | null>(null);
+  const [messageTimeout, setMessageTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
+  
+  // Form state
+  const [institutionName, setInstitutionName] = useState('');
+  const [institutionAbbreviation, setInstitutionAbbreviation] = useState('');
+  const [institutionType, setInstitutionType] = useState<'secondary' | 'university' | 'polytechnic' | 'college'>('secondary');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminFirstName, setAdminFirstName] = useState('');
+  const [adminLastName, setAdminLastName] = useState('');
+  const [institutionEmail, setInstitutionEmail] = useState('');
+  const [institutionPhone, setInstitutionPhone] = useState('');
+  const [maxLecturers, setMaxLecturers] = useState(50);
+  const [maxStudents, setMaxStudents] = useState(1000);
+  const [formLoading, setFormLoading] = useState(false);
+  
+  // Stats
+  const [stats, setStats] = useState({
+    totalInstitutions: 0,
+    activeInstitutions: 0,
+    totalLecturers: 0,
+    totalStudents: 0,
+    monthlyRevenue: 0,
+  });
+  
+  // Active tab
+  const [activeTab, setActiveTab] = useState<'institutions' | 'invite_links' | 'subscriptions' | 'support' | 'audit'>('institutions');
+
+  // Load institutions on mount
+  useEffect(() => {
+    loadInstitutions();
+    loadInviteLinks();
+    loadStats();
+  }, []);
+
+  const loadInstitutions = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('institutions')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (error) {
+        console.error('Error loading institutions:', error);
+        showMessage('error', 'Failed to load institutions: ' + error.message);
+      } else {
+        setInstitutions(data || []);
+      }
+    } catch (error) {
+      console.error('Unexpected error:', error);
+      showMessage('error', 'An unexpected error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadInviteLinks = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('invite_links')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (error) {
+        console.error('Error loading invite links:', error);
+      } else {
+        setInviteLinks(data || []);
+      }
+    } catch (error) {
+      console.error('Error loading invite links:', error);
+    }
+  };
+
+  const loadStats = async () => {
+    try {
+      const { data: instData } = await supabase
+        .from('institutions')
+        .select('subscription_status, is_active');
+      
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('role')
+        .in('role', ['lecturer', 'teacher', 'student']);
+      
+      const lecturers = profilesData?.filter(p => p.role === 'lecturer' || p.role === 'teacher').length || 0;
+      const students = profilesData?.filter(p => p.role === 'student').length || 0;
+      const activeInst = instData?.filter(i => i.subscription_status === 'active' && i.is_active === true).length || 0;
+      
+      setStats({
+        totalInstitutions: instData?.length || 0,
+        activeInstitutions: activeInst,
+        totalLecturers: lecturers,
+        totalStudents: students,
+        monthlyRevenue: 0,
+      });
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    }
+  };
+
+  const showMessage = (type: 'success' | 'error' | 'info', text: string, link?: string, linkLabel?: string) => {
+    if (messageTimeout) {
+      clearTimeout(messageTimeout);
+    }
+
+    setMessage({ type, text, link, linkLabel });
+
+    const duration = link ? 60000 : 30000;
+    const timeout = setTimeout(() => {
+      setMessage(null);
+      setMessageTimeout(null);
+    }, duration);
+    setMessageTimeout(timeout);
+  };
+
+  const clearMessage = () => {
+    if (messageTimeout) {
+      clearTimeout(messageTimeout);
+      setMessageTimeout(null);
+    }
+    setMessage(null);
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    showMessage('success', '✅ Link copied to clipboard!');
+  };
+
+  const generateInviteCode = (): string => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let code = '';
+    for (let i = 0; i < 8; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  };
+
+  const handleCreateInstitution = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormLoading(true);
+    clearMessage();
+
+    try {
+      const institutionData = {
+        name: institutionName,
+        abbreviation: institutionAbbreviation.toUpperCase(),
+        type: institutionType,
+        subscription_status: 'inactive',
+        is_active: true,
+        contact_email: institutionEmail || null,
+        phone: institutionPhone || null,
+        max_lecturers: maxLecturers,
+        max_students: maxStudents,
+        created_by: user?.id,
+      };
+
+      const { data: institution, error: instError } = await supabase
+        .from('institutions')
+        .insert(institutionData)
+        .select()
+        .single();
+
+      if (instError) {
+        console.error('Institution creation error:', instError);
+        throw new Error(`Failed to create institution: ${instError.message}`);
+      }
+
+      if (!institution) {
+        throw new Error('Institution creation returned no data');
+      }
+
+      const inviteCode = generateInviteCode();
+      const fullLink = `justcbt-institution-admin-invite-${inviteCode}`;
+      const inviteLinkFull = `${window.location.origin}/accept-invitation?token=${inviteCode}`;
+      
+      const { error: inviteError } = await supabase
+        .from('invite_links')
+        .insert({
+          institution_id: institution.id,
+          invite_code: inviteCode,
+          full_link: fullLink,
+          created_by: user?.id,
+          expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          status: 'active',
+        })
+        .select()
+        .single();
+
+      if (inviteError) {
+        console.warn('Invite link creation failed, but institution was created');
+      }
+
+      setInstitutionName('');
+      setInstitutionAbbreviation('');
+      setAdminEmail('');
+      setAdminFirstName('');
+      setAdminLastName('');
+      setInstitutionEmail('');
+      setInstitutionPhone('');
+      setMaxLecturers(50);
+      setMaxStudents(1000);
+      setShowCreateModal(false);
+
+      showMessage(
+        'info',
+        `✅ Institution "${institutionName}" (${institutionAbbreviation.toUpperCase()}) created! Please copy the link below and send it manually to ${adminEmail}.`,
+        inviteLinkFull,
+        '📋 Copy invitation link (send to admin)'
+      );
+
+      await loadInstitutions();
+      await loadInviteLinks();
+      await loadStats();
+
+    } catch (err: any) {
+      console.error('Error creating institution:', err);
+      showMessage('error', err.message || 'Failed to create institution');
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleGenerateNewInvite = async (institutionId: string) => {
+    try {
+      const inviteCode = generateInviteCode();
+      const fullLink = `justcbt-institution-admin-invite-${inviteCode}`;
+      const inviteLinkFull = `${window.location.origin}/accept-invitation?token=${inviteCode}`;
+      
+      const { data: inviteLink, error: inviteError } = await supabase
+        .from('invite_links')
+        .insert({
+          institution_id: institutionId,
+          invite_code: inviteCode,
+          full_link: fullLink,
+          created_by: user?.id,
+          expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          status: 'active',
+        })
+        .select()
+        .single();
+
+      if (inviteError) throw inviteError;
+
+      await loadInviteLinks();
+      
+      if (showInviteLinksModal && selectedInstitution) {
+        const filtered = inviteLinks.filter(link => link.institution_id === selectedInstitution.id);
+        setSelectedInstitutionInvites([...filtered, inviteLink]);
+      }
+
+      showMessage(
+        'success',
+        '✅ New invite link generated successfully!',
+        inviteLinkFull,
+        '📋 Copy invite link'
+      );
+    } catch (err: any) {
+      showMessage('error', err.message || 'Failed to generate invite link');
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    if (!confirm('Are you sure you want to revoke this invite link? It will no longer work.')) return;
+    
+    try {
+      const { error } = await supabase
+        .from('invite_links')
+        .update({ status: 'expired' })
+        .eq('id', inviteId);
+      
+      if (error) throw error;
+      
+      showMessage('success', '✅ Invite link revoked successfully');
+      await loadInviteLinks();
+      
+      if (showInviteLinksModal && selectedInstitution) {
+        const filtered = inviteLinks.filter(link => link.institution_id === selectedInstitution.id);
+        setSelectedInstitutionInvites(filtered);
+      }
+    } catch (err: any) {
+      showMessage('error', err.message || 'Failed to revoke invite link');
+    }
+  };
+
+  const handleViewInviteLinks = (institution: Institution) => {
+    setSelectedInstitution(institution);
+    const filtered = inviteLinks.filter(link => link.institution_id === institution.id);
+    setSelectedInstitutionInvites(filtered);
+    setShowInviteLinksModal(true);
+  };
+
+  const handleToggleStatus = async (institutionId: string, currentStatus: boolean) => {
+    if (!confirm(`Are you sure you want to ${currentStatus ? 'deactivate' : 'activate'} this institution?`)) return;
+    
+    try {
+      const { error } = await supabase
+        .from('institutions')
+        .update({ is_active: !currentStatus })
+        .eq('id', institutionId);
+      
+      if (error) throw error;
+      
+      showMessage('success', `Institution ${currentStatus ? 'deactivated' : 'activated'}`);
+      loadInstitutions();
+      loadStats();
+    } catch (err: any) {
+      showMessage('error', err.message);
+    }
+  };
+
+  const handleDeleteInstitution = async (institutionId: string) => {
+    if (!confirm('WARNING: This will delete ALL data for this institution. This action cannot be undone. Are you absolutely sure?')) return;
+    
+    try {
+      const { error } = await supabase
+        .from('institutions')
+        .delete()
+        .eq('id', institutionId);
+      
+      if (error) throw error;
+      
+      showMessage('success', 'Institution deleted');
+      loadInstitutions();
+      loadStats();
+    } catch (err: any) {
+      showMessage('error', err.message);
+    }
+  };
+
+  const handleUpdateSubscription = async (institutionId: string, status: string) => {
+    try {
+      const { error } = await supabase
+        .from('institutions')
+        .update({ subscription_status: status })
+        .eq('id', institutionId);
+      
+      if (error) throw error;
+      
+      showMessage('success', `Subscription updated to ${status}`);
+      loadInstitutions();
+    } catch (err: any) {
+      showMessage('error', err.message);
+    }
+  };
+
+  const getStatusBadgeClass = (status: string) => {
+    switch (status) {
+      case 'active': return 'status-active';
+      case 'inactive': return 'status-inactive';
+      case 'expired': return 'status-expired';
+      case 'suspended': return 'status-suspended';
+      default: return 'status-inactive';
+    }
+  };
+
+  const getInviteStatusBadgeClass = (status: string) => {
+    switch (status) {
+      case 'active': return 'status-active';
+      case 'used': return 'status-inactive';
+      case 'expired': return 'status-expired';
+      default: return 'status-inactive';
+    }
+  };
+
+  const getInstitutionTypeLabel = (type: string) => {
+    switch (type) {
+      case 'secondary': return '🏫 Secondary School';
+      case 'university': return '🎓 University';
+      case 'polytechnic': return '🔧 Polytechnic';
+      case 'college': return '📚 College';
+      default: return type;
+    }
+  };
+
+  const formatDate = (date: string | null) => {
+    if (!date) return 'Never';
+    return new Date(date).toLocaleDateString('en-NG', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  // ============================================
+  // RENDER CREATE INSTITUTION FORM
+  // ============================================
+  const renderCreateInstitutionForm = () => (
+    <form onSubmit={handleCreateInstitution}>
+      <div className="form-group">
+        <label>Institution Name *</label>
+        <input
+          type="text"
+          placeholder="e.g., Abuja International School"
+          value={institutionName}
+          onChange={(e) => setInstitutionName(e.target.value)}
+          required
+        />
+      </div>
+
+      <div className="form-group">
+        <label>Abbreviation *</label>
+        <input
+          type="text"
+          placeholder="e.g., AIS"
+          value={institutionAbbreviation}
+          onChange={(e) => setInstitutionAbbreviation(e.target.value.toUpperCase())}
+          maxLength={10}
+          required
+        />
+        <small className="form-hint">
+          Used for student IDs (e.g., AIS-JS1A-0001)
+        </small>
+      </div>
+
+      <div className="form-group">
+        <label>Institution Type *</label>
+        <select 
+          value={institutionType} 
+          onChange={(e) => setInstitutionType(e.target.value as any)} 
+          required
+        >
+          <option value="secondary">🏫 Secondary School</option>
+          <option value="university">🎓 University</option>
+          <option value="polytechnic">🔧 Polytechnic</option>
+          <option value="college">📚 College</option>
+        </select>
+      </div>
+
+      <hr />
+
+      <h4 style={{ margin: '12px 0 10px', color: '#082f49', fontSize: '0.95rem' }}>👤 Institution Admin Account</h4>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Admin First Name *</label>
+          <input
+            type="text"
+            placeholder="e.g., John"
+            value={adminFirstName}
+            onChange={(e) => setAdminFirstName(e.target.value)}
+            required
+          />
+        </div>
+        <div className="form-group">
+          <label>Admin Last Name *</label>
+          <input
+            type="text"
+            placeholder="e.g., Doe"
+            value={adminLastName}
+            onChange={(e) => setAdminLastName(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="form-group">
+        <label>Admin Email *</label>
+        <input
+          type="email"
+          placeholder="admin@institution.edu.ng"
+          value={adminEmail}
+          onChange={(e) => setAdminEmail(e.target.value)}
+          required
+        />
+        <small className="form-hint">
+          This email will receive the invitation link.
+        </small>
+      </div>
+
+      <hr />
+
+      <h4 style={{ margin: '12px 0 10px', color: '#082f49', fontSize: '0.95rem' }}>📞 Contact Information (Optional)</h4>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Institution Email</label>
+          <input
+            type="email"
+            placeholder="contact@institution.edu.ng"
+            value={institutionEmail}
+            onChange={(e) => setInstitutionEmail(e.target.value)}
+          />
+        </div>
+        <div className="form-group">
+          <label>Institution Phone</label>
+          <input
+            type="tel"
+            placeholder="+234 XXX XXX XXXX"
+            value={institutionPhone}
+            onChange={(e) => setInstitutionPhone(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <hr />
+
+      <h4 style={{ margin: '12px 0 10px', color: '#082f49', fontSize: '0.95rem' }}>⚙️ Institution Limits</h4>
+
+      <div className="form-row">
+        <div className="form-group">
+          <label>Max Lecturers</label>
+          <input
+            type="number"
+            value={maxLecturers}
+            onChange={(e) => setMaxLecturers(parseInt(e.target.value) || 0)}
+            min="1"
+            max="1000"
+          />
+          <small className="form-hint">Default: 50 lecturers</small>
+        </div>
+        <div className="form-group">
+          <label>Max Students</label>
+          <input
+            type="number"
+            value={maxStudents}
+            onChange={(e) => setMaxStudents(parseInt(e.target.value) || 0)}
+            min="1"
+            max="10000"
+          />
+          <small className="form-hint">Default: 1,000 students</small>
+        </div>
+      </div>
+    </form>
+  );
+
+  // ============================================
+  // RENDER INVITE LINKS MODAL CONTENT
+  // ============================================
+  const renderInviteLinksContent = () => (
+    <>
+      <div style={{ marginBottom: '16px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <button 
+          className="btn-primary"
+          onClick={() => selectedInstitution && handleGenerateNewInvite(selectedInstitution.id)}
+        >
+          + Generate New Invite
+        </button>
+        <span style={{ fontSize: '0.85rem', color: '#6b7a8f', alignSelf: 'center' }}>
+          {selectedInstitutionInvites.filter(l => l.status === 'active').length} active invites
+        </span>
+      </div>
+
+      {selectedInstitutionInvites.length === 0 ? (
+        <div className="empty-state" style={{ padding: '20px' }}>
+          <div className="empty-state-icon">🔗</div>
+          <p>No invite links found for this institution.</p>
+        </div>
+      ) : (
+        <div className="institutions-table-container">
+          <table className="institutions-table">
+            <thead>
+              <tr>
+                <th>Invite Code</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Expires</th>
+                <th>Used</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selectedInstitutionInvites.map((link) => {
+                const fullLink = `${window.location.origin}/accept-invitation?token=${link.invite_code}`;
+                return (
+                  <tr key={link.id}>
+                    <td>
+                      <code className="invite-code">{link.invite_code}</code>
+                    </td>
+                    <td>
+                      <span className={`status-badge ${getInviteStatusBadgeClass(link.status)}`}>
+                        {link.status.toUpperCase()}
+                      </span>
+                    </td>
+                    <td>{formatDate(link.created_at)}</td>
+                    <td>{formatDate(link.expires_at)}</td>
+                    <td>{link.is_used ? formatDate(link.used_at) : 'Not used'}</td>
+                    <td>
+                      <div className="action-buttons">
+                        {link.status === 'active' && (
+                          <>
+                            <button 
+                              className="action-btn" 
+                              title="Copy Link"
+                              onClick={() => copyToClipboard(fullLink)}
+                            >
+                              📋
+                            </button>
+                            <button 
+                              className="action-btn delete" 
+                              title="Revoke Link"
+                              onClick={() => handleRevokeInvite(link.id)}
+                            >
+                              🚫
+                            </button>
+                          </>
+                        )}
+                        {link.status === 'expired' && (
+                          <span className="text-muted">Expired</span>
+                        )}
+                        {link.status === 'used' && (
+                          <span className="text-muted">Used on {formatDate(link.used_at)}</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+
+  // ============================================
+  // RENDER EDIT INSTITUTION FORM
+  // ============================================
+  const renderEditInstitutionForm = () => (
+    <form>
+      <div className="form-group">
+        <label>Subscription Status</label>
+        <select 
+          defaultValue={selectedInstitution?.subscription_status || 'inactive'}
+          onChange={(e) => selectedInstitution && handleUpdateSubscription(selectedInstitution.id, e.target.value)}
+        >
+          <option value="active">✅ Active</option>
+          <option value="inactive">⏸️ Inactive</option>
+          <option value="expired">⏰ Expired</option>
+          <option value="suspended">🚫 Suspended</option>
+        </select>
+      </div>
+      <div className="form-row">
+        <div className="form-group">
+          <label>Max Lecturers</label>
+          <input
+            type="number"
+            defaultValue={selectedInstitution?.max_lecturers || 50}
+            onChange={(e) => {
+              if (selectedInstitution) {
+                supabase
+                  .from('institutions')
+                  .update({ max_lecturers: parseInt(e.target.value) })
+                  .eq('id', selectedInstitution.id)
+                  .then(() => loadInstitutions());
+              }
+            }}
+          />
+        </div>
+        <div className="form-group">
+          <label>Max Students</label>
+          <input
+            type="number"
+            defaultValue={selectedInstitution?.max_students || 1000}
+            onChange={(e) => {
+              if (selectedInstitution) {
+                supabase
+                  .from('institutions')
+                  .update({ max_students: parseInt(e.target.value) })
+                  .eq('id', selectedInstitution.id)
+                  .then(() => loadInstitutions());
+              }
+            }}
+          />
+        </div>
+      </div>
+    </form>
+  );
+
+  return (
+    <div className="platform-admin-dashboard">
+      <div className="dashboard-container">
+        {/* Header */}
+        <div className="dashboard-header">
+          <div>
+            <h1>🏛️ Platform Admin Dashboard</h1>
+            <p className="dashboard-subtitle">Manage institutions, subscriptions, and platform-wide settings</p>
+          </div>
+          <div className="user-info">
+            <span className="user-name">
+              👤 {user?.user_metadata?.first_name || user?.email} {user?.user_metadata?.last_name || ''}
+            </span>
+            <span className="role-badge">Platform Admin</span>
+            <button onClick={signOut} className="logout-btn">🚪 Logout</button>
+          </div>
+        </div>
+
+        {/* Message Alert */}
+        {message && (
+          <div className={`alert alert-${message.type}`}>
+            <div className="alert-content">
+              <div className="alert-text">
+                <span className="alert-icon">
+                  {message.type === 'success' && '✅ '}
+                  {message.type === 'error' && '❌ '}
+                  {message.type === 'info' && 'ℹ️ '}
+                </span>
+                {message.text}
+              </div>
+              {message.link && (
+                <div className="alert-link-section">
+                  <button 
+                    className="btn-copy-link"
+                    onClick={() => copyToClipboard(message.link!)}
+                  >
+                    📋 {message.linkLabel || 'Copy Link'}
+                  </button>
+                </div>
+              )}
+            </div>
+            <button className="alert-close" onClick={clearMessage}>✕</button>
+          </div>
+        )}
+
+        {/* Stats Grid */}
+        <div className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-icon">🏛️</div>
+            <div className="stat-value">{stats.totalInstitutions}</div>
+            <div className="stat-label">Total Institutions</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">✅</div>
+            <div className="stat-value">{stats.activeInstitutions}</div>
+            <div className="stat-label">Active Subscriptions</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">👩‍🏫</div>
+            <div className="stat-value">{stats.totalLecturers}</div>
+            <div className="stat-label">Total Lecturers</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">🎓</div>
+            <div className="stat-value">{stats.totalStudents}</div>
+            <div className="stat-label">Total Students</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">💰</div>
+            <div className="stat-value">₦{stats.monthlyRevenue.toLocaleString()}</div>
+            <div className="stat-label">Monthly Revenue</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">🔗</div>
+            <div className="stat-value">{inviteLinks.filter(l => l.status === 'active').length}</div>
+            <div className="stat-label">Active Invites</div>
+          </div>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="tab-navigation">
+          <button 
+            className={`tab-btn ${activeTab === 'institutions' ? 'active' : ''}`}
+            onClick={() => setActiveTab('institutions')}
+          >
+            🏛️ Institutions
+          </button>
+          <button 
+            className={`tab-btn ${activeTab === 'invite_links' ? 'active' : ''}`}
+            onClick={() => setActiveTab('invite_links')}
+          >
+            🔗 Invite Links
+          </button>
+          <button 
+            className={`tab-btn ${activeTab === 'subscriptions' ? 'active' : ''}`}
+            onClick={() => setActiveTab('subscriptions')}
+          >
+            💳 Subscriptions
+          </button>
+          <button 
+            className={`tab-btn ${activeTab === 'support' ? 'active' : ''}`}
+            onClick={() => setActiveTab('support')}
+          >
+            🎫 Support Tickets
+          </button>
+          <button 
+            className={`tab-btn ${activeTab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveTab('audit')}
+          >
+            📋 Audit Logs
+          </button>
+        </div>
+
+        {/* Institutions Tab */}
+        {activeTab === 'institutions' && (
+          <div className="dashboard-section">
+            <div className="section-header-actions">
+              <div className="section-title">
+                <span>🏛️</span> All Institutions
+              </div>
+              <button className="btn-primary" onClick={() => navigate('/platform-admin/institutions/create')}>
+                + Create New Institution
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="loading-spinner">
+                <div className="spinner"></div>
+              </div>
+            ) : institutions.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">🏛️</div>
+                <p>No institutions yet. Create your first institution above.</p>
+              </div>
+            ) : (
+              <div className="institutions-table-container">
+                <table className="institutions-table">
+                  <thead>
+                    <tr>
+                      <th>Institution</th>
+                      <th>Abbr.</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Active</th>
+                      <th>Subscription</th>
+                      <th>Limits</th>
+                      <th>Created</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {institutions.map((inst) => (
+                      <tr key={inst.id}>
+                        <td className="institution-name">
+                          <strong>{inst.name}</strong>
+                        </td>
+                        <td>
+                          <span className="institution-abbr">{inst.abbreviation}</span>
+                        </td>
+                        <td>{getInstitutionTypeLabel(inst.type)}</td>
+                        <td>
+                          <span className={`status-badge ${getStatusBadgeClass(inst.subscription_status)}`}>
+                            {inst.subscription_status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`status-badge ${inst.is_active ? 'status-active' : 'status-inactive'}`}>
+                            {inst.is_active ? '✅ Active' : '⏸️ Inactive'}
+                          </span>
+                        </td>
+                        <td>
+                          {inst.subscription_expires_at ? (
+                            <span className="expiry-date">
+                              Expires: {formatDate(inst.subscription_expires_at)}
+                            </span>
+                          ) : (
+                            <span className="no-expiry">No plan</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className="limit-badge">👥 {inst.max_lecturers || 50}</span>
+                          <span className="limit-badge">🎓 {inst.max_students || 1000}</span>
+                        </td>
+                        <td>{formatDate(inst.created_at)}</td>
+                        <td>
+                          <div className="action-buttons">
+                            <button 
+                              className="action-btn" 
+                              title="View Invite Links"
+                              onClick={() => handleViewInviteLinks(inst)}
+                            >
+                              🔗
+                            </button>
+                            <button 
+                              className="action-btn" 
+                              title="Edit Institution"
+                              onClick={() => {
+                                setSelectedInstitution(inst);
+                                setShowEditModal(true);
+                              }}
+                            >
+                              ✏️
+                            </button>
+                            <button 
+                              className={`action-btn ${inst.is_active ? 'suspend' : 'activate'}`} 
+                              title={inst.is_active ? 'Deactivate Institution' : 'Activate Institution'}
+                              onClick={() => handleToggleStatus(inst.id, inst.is_active)}
+                            >
+                              {inst.is_active ? '⏸️' : '▶️'}
+                            </button>
+                            <button 
+                              className="action-btn delete" 
+                              title="Delete Institution (IRREVERSIBLE)"
+                              onClick={() => handleDeleteInstitution(inst.id)}
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Invite Links Tab */}
+        {activeTab === 'invite_links' && (
+          <div className="dashboard-section">
+            <div className="section-header-actions">
+              <div className="section-title">
+                <span>🔗</span> All Invite Links
+              </div>
+            </div>
+
+            {inviteLinks.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">🔗</div>
+                <p>No invite links generated yet. Create an institution to generate an invite link.</p>
+              </div>
+            ) : (
+              <div className="institutions-table-container">
+                <table className="institutions-table">
+                  <thead>
+                    <tr>
+                      <th>Institution</th>
+                      <th>Invite Code</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Expires</th>
+                      <th>Used</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inviteLinks.map((link) => {
+                      const institution = institutions.find(i => i.id === link.institution_id);
+                      const fullLink = `${window.location.origin}/accept-invitation?token=${link.invite_code}`;
+                      return (
+                        <tr key={link.id}>
+                          <td>
+                            <strong>{institution?.name || 'Unknown Institution'}</strong>
+                            <br />
+                            <span className="institution-abbr">{institution?.abbreviation || ''}</span>
+                          </td>
+                          <td>
+                            <code className="invite-code">{link.invite_code}</code>
+                          </td>
+                          <td>
+                            <span className={`status-badge ${getInviteStatusBadgeClass(link.status)}`}>
+                              {link.status.toUpperCase()}
+                            </span>
+                          </td>
+                          <td>{formatDate(link.created_at)}</td>
+                          <td>{formatDate(link.expires_at)}</td>
+                          <td>{link.is_used ? formatDate(link.used_at) : 'Not used'}</td>
+                          <td>
+                            <div className="action-buttons">
+                              {link.status === 'active' && (
+                                <>
+                                  <button 
+                                    className="action-btn" 
+                                    title="Copy Link"
+                                    onClick={() => copyToClipboard(fullLink)}
+                                  >
+                                    📋
+                                  </button>
+                                  <button 
+                                    className="action-btn delete" 
+                                    title="Revoke Link"
+                                    onClick={() => handleRevokeInvite(link.id)}
+                                  >
+                                    🚫
+                                  </button>
+                                </>
+                              )}
+                              {link.status === 'expired' && (
+                                <span className="text-muted">Expired</span>
+                              )}
+                              {link.status === 'used' && (
+                                <span className="text-muted">Used</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Subscriptions Tab */}
+        {activeTab === 'subscriptions' && (
+          <div className="dashboard-section">
+            <div className="section-title">
+              <span>💳</span> Subscription Management
+            </div>
+            <div className="subscriptions-info">
+              <div className="info-card">
+                <h4>Plan Options</h4>
+                <ul>
+                  <li><strong>Secondary School:</strong> ₦60,000 per term (90 days) - 50 teachers, 100 credits each</li>
+                  <li><strong>University:</strong> ₦400,000 per annum - 200 lecturers, 500 credits each</li>
+                  <li><strong>Enterprise:</strong> Custom pricing - Unlimited users, priority support</li>
+                </ul>
+              </div>
+              <div className="info-card">
+                <h4>Recent Transactions</h4>
+                <p className="text-muted">Payment integration coming soon with Paystack</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Support Tickets Tab */}
+        {activeTab === 'support' && (
+          <div className="dashboard-section">
+            <div className="section-title">
+              <span>🎫</span> Support Tickets
+            </div>
+            <div className="support-info">
+              <div className="info-card">
+                <h4>Ticket System</h4>
+                <p>Support ticket system will be integrated here.</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Audit Logs Tab */}
+        {activeTab === 'audit' && (
+          <div className="dashboard-section">
+            <div className="section-title">
+              <span>📋</span> Audit Logs
+            </div>
+            <div className="audit-info">
+              <div className="info-card">
+                <h4>System Audit Trail</h4>
+                <p>Every action is logged for compliance.</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================ */}
+        {/* MODALS - Using FormModal Component */}
+        {/* ============================================ */}
+
+        {/* Create Institution Modal */}
+        <FormModal
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          title="🏛️ Create New Institution"
+          onSave={() => {}} // Handled by form submit
+          onSaveLabel="Create Institution"
+          saveLoading={formLoading}
+          size="xl"
+        >
+          {renderCreateInstitutionForm()}
+        </FormModal>
+
+        {/* Edit Institution Modal */}
+        <FormModal
+          isOpen={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          title={`✏️ Edit Institution: ${selectedInstitution?.name || ''}`}
+          onSave={() => setShowEditModal(false)}
+          onSaveLabel="Close"
+          size="lg"
+        >
+          {renderEditInstitutionForm()}
+        </FormModal>
+
+        {/* Invite Links Modal - Custom footer */}
+        <FormModal
+          isOpen={showInviteLinksModal}
+          onClose={() => setShowInviteLinksModal(false)}
+          title={`🔗 Invite Links - ${selectedInstitution?.name || ''}`}
+          onSave={() => setShowInviteLinksModal(false)}
+          onSaveLabel="Close"
+          size="xl"
+        >
+          {renderInviteLinksContent()}
+        </FormModal>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,253 @@
+/* ============================================
+   MATH TOOLKIT STYLES
+   ============================================ */
+
+.math-toolkit {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 16px;
+  max-width: 500px;
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+}
+
+.math-toolkit-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.math-toolkit-categories .category-btn {
+  padding: 4px 12px;
+  border: 2px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: "Times New Roman", Times, serif;
+}
+
+.math-toolkit-categories .category-btn:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.math-toolkit-categories .category-btn.active {
+  border-color: #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.math-toolkit-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 12px;
+}
+
+.math-toolkit-recent .recent-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #6b7a8f;
+  margin-right: 4px;
+}
+
+.math-toolkit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.math-toolkit-grid .symbol-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 4px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.math-toolkit-grid .symbol-btn:hover {
+  border-color: #0284c7;
+  background: #f0f9ff;
+  transform: scale(1.05);
+}
+
+.math-toolkit-grid .symbol-btn .symbol {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #1a2332;
+}
+
+.math-toolkit-grid .symbol-btn .symbol-label {
+  font-size: 0.6rem;
+  color: #6b7a8f;
+}
+
+.math-toolkit-custom {
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.math-toolkit-custom input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: "Times New Roman", Times, serif;
+  transition: all 0.25s ease;
+}
+
+.math-toolkit-custom input:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.10);
+}
+
+/* ============================================
+   MATH TOOLKIT MODAL
+   ============================================ */
+
+.math-toolkit-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(8, 47, 73, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 20px;
+  animation: fadeIn 0.25s ease;
+}
+
+.math-toolkit-content {
+  max-width: 500px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px;
+  animation: slideUp 0.3s ease;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+}
+
+.math-toolkit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.math-toolkit-header h4 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #082f49;
+  margin: 0;
+}
+
+.math-toolkit-header .close-btn {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  color: #6b7a8f;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: color 0.2s ease;
+}
+
+.math-toolkit-header .close-btn:hover {
+  color: #1a2332;
+}
+
+/* ============================================
+   SCIENTIFIC CALCULATOR
+   ============================================ */
+
+.calculator-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(8, 47, 73, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10001;
+  padding: 20px;
+  animation: fadeIn 0.25s ease;
+}
+
+.calculator-content {
+  max-width: 320px;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px;
+  animation: slideUp 0.3s ease;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+}
+
+.calculator-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.calculator-header h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #082f49;
+  margin: 0;
+}
+
+.calculator-header .close-btn {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  color: #6b7a8f;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: color 0.2s ease;
+}
+
+.calculator-header .close-btn:hover {
+  color: #1a2332;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

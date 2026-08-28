@@ -1,0 +1,368 @@
+/* ============================================
+   MARKDOWN RENDERER - JUST CBT AI
+   ============================================ */
+
+.markdown-renderer {
+  font-family: 'Times New Roman', Times, serif;
+  line-height: 1.7;
+  color: #1a2332;
+  font-size: 16px;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* Theme variants */
+.markdown-renderer.theme-light {
+  background: #ffffff;
+  color: #1a2332;
+}
+
+.markdown-renderer.theme-dark {
+  background: #1a1a2e;
+  color: #e4e4e7;
+}
+
+/* Headings */
+.markdown-h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 1.5rem 0 0.75rem;
+  color: #082f49;
+  border-bottom: 2px solid #e5e7eb;
+  padding-bottom: 0.5rem;
+}
+
+.markdown-h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin: 1.25rem 0 0.5rem;
+  color: #082f49;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 0.4rem;
+}
+
+.markdown-h3 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  margin: 1rem 0 0.5rem;
+  color: #0c4a6e;
+}
+
+.markdown-h4 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0.75rem 0 0.5rem;
+  color: #0c4a6e;
+}
+
+.markdown-h5 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+  color: #1e293b;
+}
+
+.markdown-h6 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+  color: #1e293b;
+}
+
+/* Paragraphs */
+.markdown-paragraph {
+  margin: 0.75rem 0;
+  line-height: 1.8;
+}
+
+/* Bold and Italics */
+.markdown-strong {
+  font-weight: 700;
+  color: #082f49;
+}
+
+.markdown-emphasis {
+  font-style: italic;
+}
+
+/* Lists */
+.markdown-ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.markdown-ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.markdown-li {
+  margin: 0.25rem 0;
+  line-height: 1.6;
+}
+
+/* Blockquotes */
+.markdown-blockquote {
+  border-left: 4px solid #0284c7;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+  background: #f8fafc;
+  border-radius: 0 8px 8px 0;
+  color: #475569;
+}
+
+.theme-dark .markdown-blockquote {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+/* Links */
+.markdown-link {
+  color: #0284c7;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.markdown-link:hover {
+  text-decoration: underline;
+}
+
+.theme-dark .markdown-link {
+  color: #38bdf8;
+}
+
+/* Images */
+.markdown-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 0.5rem 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Code */
+.inline-code {
+  background: #f1f5f9;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+  color: #0c4a6e;
+}
+
+.theme-dark .inline-code {
+  background: #1e293b;
+  color: #7dd3fc;
+}
+
+.code-block {
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+/* Tables */
+.table-wrapper {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.markdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #e5e7eb;
+}
+
+.markdown-table .table-head {
+  background: #f1f5f9;
+}
+
+.markdown-table .table-header {
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  font-weight: 600;
+  border: 1px solid #e5e7eb;
+  color: #082f49;
+}
+
+.markdown-table .table-cell {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #e5e7eb;
+}
+
+.theme-dark .markdown-table {
+  border-color: #334155;
+}
+
+.theme-dark .markdown-table .table-head {
+  background: #1e293b;
+}
+
+.theme-dark .markdown-table .table-header {
+  color: #e4e4e7;
+  border-color: #334155;
+}
+
+.theme-dark .markdown-table .table-cell {
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+/* Horizontal Rule */
+.markdown-hr {
+  border: none;
+  border-top: 2px solid #e5e7eb;
+  margin: 1.5rem 0;
+}
+
+.theme-dark .markdown-hr {
+  border-color: #334155;
+}
+
+/* Charts */
+.chart-container {
+  position: relative;
+  height: 300px;
+  margin: 1rem 0;
+  padding: 0.5rem;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+}
+
+.theme-dark .chart-container {
+  background: #1a1a2e;
+  border-color: #334155;
+}
+
+.chart-canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ============================================
+   KATEX (LaTeX) STYLES
+   ============================================ */
+
+.katex-styles {
+  font-size: 1.05em;
+}
+
+.katex-styles .katex-display {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+.katex-styles .katex {
+  font-size: 1.05em;
+}
+
+.katex-styles .katex .mathnormal {
+  font-style: italic;
+}
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .markdown-renderer {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  
+  .markdown-h1 {
+    font-size: 1.6rem;
+  }
+  
+  .markdown-h2 {
+    font-size: 1.3rem;
+  }
+  
+  .markdown-h3 {
+    font-size: 1.1rem;
+  }
+  
+  .markdown-table {
+    font-size: 0.85rem;
+  }
+  
+  .markdown-table .table-header,
+  .markdown-table .table-cell {
+    padding: 0.4rem 0.6rem;
+  }
+  
+  .chart-container {
+    height: 200px;
+  }
+}
+
+@media (max-width: 480px) {
+  .markdown-renderer {
+    font-size: 13px;
+  }
+  
+  .markdown-h1 {
+    font-size: 1.3rem;
+  }
+  
+  .markdown-h2 {
+    font-size: 1.1rem;
+  }
+  
+  .markdown-h3 {
+    font-size: 1rem;
+  }
+  
+  .code-block {
+    font-size: 0.75rem;
+  }
+  
+  .chart-container {
+    height: 150px;
+  }
+}
+
+/* ============================================
+   EMPTY STATE
+   ============================================ */
+
+.empty-content {
+  padding: 1rem;
+  text-align: center;
+  color: #6b7a8f;
+  font-style: italic;
+}
+
+/* ============================================
+   PRINT STYLES
+   ============================================ */
+
+@media print {
+  .markdown-renderer {
+    font-size: 12pt;
+    color: #000000;
+    background: #ffffff;
+  }
+  
+  .markdown-h1,
+  .markdown-h2,
+  .markdown-h3,
+  .markdown-h4 {
+    color: #000000;
+  }
+  
+  .markdown-link {
+    color: #0000ff;
+  }
+  
+  .chart-container {
+    break-inside: avoid;
+    height: 200px;
+  }
+}

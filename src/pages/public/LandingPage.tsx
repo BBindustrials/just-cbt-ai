@@ -5,22 +5,21 @@ import './Landing.css';
 
 // Typing animation phrases
 const phrases = [
-  "Save your money on theory exam printing.",
-  "Save your time setting theory exams.",
-  "Save your stress from endless theory grading.",
-  "Let AI do all for you and your school.",
-  "Detect plagiarism with AI Checker.",
-  "Generate lesson notes & plans instantly."
+  "Save money on theory exam printing.",
+  "Save hours grading exams manually.",
+  "Stop student cheating for good.",
+  "Generate MCQs and Theory in seconds.",
+  "Get automatic AI feedback for students."
 ];
 
 // FAQ data
 const faqItems = [
-  { q: "What is JUST CBT AI?", a: "An enterprise-grade, AI-powered CBE platform built specifically for Nigerian exams – supports MCQ, theory, LaTeX, and WAEC/NECO standards." },
-  { q: "How does anti-cheating work?", a: "Browser lock + system focus lock + tab switching prevention + copy/paste block + optional IP/geolocation restrictions." },
-  { q: "How do I create questions?", a: "Upload PDF/DOCX/CSV, paste syllabus, or let AI generate from any topic. Also import from past exam history." },
-  { q: "Can I customise grading rubrics?", a: "Yes – AI generates a rubric, and you can edit marks, add criteria, or manually override any grade." },
-  { q: "Does it work without an existing school portal?", a: "Absolutely. JUST CBT AI acts as a standalone exam management system with student registration, gradebook, and transcripts." },
-  { q: "What is the AI Checker feature?", a: "AI Checker detects plagiarism, flags AI-generated content, and provides detailed feedback reports on student answers to promote academic integrity." }
+  { q: "How does JUST CBT AI help my school save money?", a: "Our platform completely eliminates the need to print and manually distribute theory exam papers and answer sheets. You generate a digital exam once, and every student takes it on their own device. This cuts printing costs by over 80%." },
+  { q: "How does the auto-grading work?", a: "AI automatically grades both MCQ and Theory exams instantly. For Theory, we use WAEC/NECO standard rubrics. Teachers can review, adjust, and override any grade before results are published." },
+  { q: "How does anti-cheating work?", a: "We built PROTECT mode: browser lock, system focus lock, tab switching prevention, copy/paste block, and random question ordering so no two students get the same exam at the same time." },
+  { q: "Can I customize the grading system?", a: "Yes. We support American (A-F), British, WAEC (A1-F9), or fully Custom grading scales. You can set your CA (Continuous Assessment) weights to match your school's exact rules." },
+  { q: "Can teachers generate lesson notes and plans?", a: "Absolutely. Our AI generates structured lesson notes and weekly lesson plans based on the Nigerian curriculum in just one click, saving teachers hours of prep time." },
+  { q: "Can the school admin monitor teacher workloads?", a: "Yes. Admin dashboards provide deep insights into how many classes, subjects, and students each teacher is handling, so you can balance workloads effectively." }
 ];
 
 export default function LandingPage() {
@@ -31,6 +30,8 @@ export default function LandingPage() {
   const [deleting, setDeleting] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [formStatus, setFormStatus] = useState<string | null>(null);
+  const [formLoading, setFormLoading] = useState(false);
 
   // Typing effect
   useEffect(() => {
@@ -79,6 +80,46 @@ export default function LandingPage() {
     setMobileMenuOpen(false);
   };
 
+  // Real Contact Form Submission
+  const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFormLoading(true);
+    setFormStatus(null);
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+
+    try {
+      // Using FormSubmit.co to send emails without a backend
+      const response = await fetch(`https://formsubmit.co/ajax/${formData.get('email')}`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          name: formData.get('name'),
+          email: formData.get('email'),
+          institution: formData.get('institution'),
+          message: formData.get('message')
+        })
+      });
+
+      if (response.ok) {
+        setFormStatus('success');
+        form.reset();
+      } else {
+        setFormStatus('error');
+      }
+    } catch (error) {
+      console.error('Contact form error:', error);
+      setFormStatus('error');
+    } finally {
+      setFormLoading(false);
+      setTimeout(() => setFormStatus(null), 5000);
+    }
+  };
+
   return (
     <main className="landing">
       {/* ============ NAVIGATION BAR ============ */}
@@ -94,9 +135,8 @@ export default function LandingPage() {
           </button>
           <div className={`nav-links ${mobileMenuOpen ? "open" : ""}`}>
             <a href="#features" onClick={(e) => handleSmoothScroll(e, 'features')}>Features</a>
-            <a href="#ai-checker" onClick={(e) => handleSmoothScroll(e, 'ai-checker')}>AI Checker</a>
+            <a href="#why" onClick={(e) => handleSmoothScroll(e, 'why')}>Why Us</a>
             <a href="#how-it-works" onClick={(e) => handleSmoothScroll(e, 'how-it-works')}>How It Works</a>
-            <a href="#pricing" onClick={(e) => handleSmoothScroll(e, 'pricing')}>Pricing</a>
             <a href="#contact" onClick={(e) => handleSmoothScroll(e, 'contact')}>Contact</a>
           </div>
           <div className="nav-buttons">
@@ -110,13 +150,15 @@ export default function LandingPage() {
       <section className="section hero-section" id="hero">
         <div className="container split-layout">
           <div className="split-content">
-            <div className="badge">✨ AI-Powered Theory Grading Platform</div>
+            <div className="badge">🏫 Built for Secondary Schools & Colleges</div>
             <h1>
               <span className="typed-text">{displayText}</span>
               <span className="cursor">|</span>
             </h1>
             <p className="hero-subheadline">
-              Built for Lecturers & Educators. Say goodbye to cheating and manual marking — generate, deliver, and auto‑grade your exams in minutes, be it Theory or OBJ.
+              The all-in-one Exam Management System for School Admins, Teachers, Students, and Parents. 
+              Generate, assign, and auto-grade exams in minutes — both Theory or MCQs.
+              Say goodbye to theory exam printing, manual grading, and student cheating.
             </p>
             <div className="hero-buttons">
               <button onClick={() => navigate('/login')} className="btn-primary">🚀 Get Started</button>
@@ -132,7 +174,6 @@ export default function LandingPage() {
                 alt="AI Exam Engine interface showing question generation dashboard" 
                 className="blob-image"
                 onError={(e) => {
-                  // Fallback if image doesn't load
                   const target = e.target as HTMLImageElement;
                   target.style.display = 'none';
                   const parent = target.parentElement;
@@ -140,7 +181,7 @@ export default function LandingPage() {
                     const fallback = document.createElement('div');
                     fallback.className = 'blob-placeholder';
                     fallback.innerHTML = `
-                      <span class="blob-icon">🏛️</span>
+                      <span class="blob-icon">🏫</span>
                       <span class="blob-text">AI Exam Engine</span>
                     `;
                     parent.appendChild(fallback);
@@ -181,67 +222,69 @@ export default function LandingPage() {
           <div className="split-content">
             <div className="section-header">
               <h2>Why JUST CBT AI?</h2>
-              <p className="subtitle">AI that empowers examiners — not replaces them.</p>
+              <p className="subtitle">The ultimate toolkit for modern secondary school management.</p>
             </div>
             <div className="cards-grid">
               <div className="card">
-                <div className="card-icon">🔒</div>
-                <h3>PROTECT Anti-Cheat</h3>
-                <p>Browser lock, tab switching blocked, copy/paste disabled, system focus mode, face-mismatch alerts.</p>
+                <div className="card-icon">💰</div>
+                <h3>Reduce Printing Costs</h3>
+                <p>Stop buying papers and ink for theory exams. Our platform digitizes everything, saving your school thousands every term.</p>
               </div>
               <div className="card">
                 <div className="card-icon">🤖</div>
                 <h3>AI Auto-Grading</h3>
-                <p>NLP semantic grading for theory + MCQ. WAEC/NECO/University rubrics simulated. Lecturer override always available.</p>
+                <p>Instantly grade both MCQs and Theory questions with WAEC/NECO rubrics. Teachers retain full control to review and override.</p>
               </div>
               <div className="card">
                 <div className="card-icon">📚</div>
                 <h3>AI Question Bank</h3>
-                <p>Generate from syllabus, PDF, DOCX, CSV, or past history. 50 questions in 30 seconds.</p>
+                <p>Generate MCQs and Theory questions from your syllabus in seconds, or upload PDF/CSV and let AI organize them.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ============ AI CHECKER SECTION ============ */}
-      <section className="section ai-checker-section" id="ai-checker">
+      {/* ============ FEATURES SECTION (Tailored to Secondary Schools) ============ */}
+      <section className="section features-section" id="features">
         <div className="container split-layout">
           <div className="split-content">
-            <div className="badge">🧠 NEW FEATURE</div>
-            <h2>AI Answer Checker & Plagiarism Detection</h2>
-            <p className="hero-subheadline">
-              Beyond auto-grading — our AI checks for plagiarism, AI-generated content, 
-              and provides detailed feedback on student answers.
-            </p>
-            <div className="ai-features-grid">
-              <div className="ai-feature-card">
-                <div className="ai-card-icon">🔍</div>
-                <h3>Plagiarism Detection</h3>
-                <p>Compares student answers against the model answer and identifies copied content.</p>
+            <div className="section-header">
+              <h2>Core Features</h2>
+              <p>Everything you need, all in one place.</p>
+            </div>
+            <div className="features-grid">
+              <div className="feature-card">
+                <h3>📖 Lesson Notes & Plans</h3>
+                <p>One-click generation of structured lesson notes and weekly lesson plans aligned with the Nigerian curriculum.</p>
               </div>
-              <div className="ai-feature-card">
-                <div className="ai-card-icon">🤖</div>
-                <h3>AI Content Detection</h3>
-                <p>Flags answers that appear to be AI-generated, promoting academic integrity.</p>
+              <div className="feature-card">
+                <h3>💬 AI Feedback for Students</h3>
+                <p>Generate meaningful, personalized comments on student performance to help them improve faster.</p>
               </div>
-              <div className="ai-feature-card">
-                <div className="ai-card-icon">📊</div>
-                <h3>Detailed Feedback Reports</h3>
-                <p>Provides comprehensive reports with similarity scores and improvement suggestions.</p>
+              <div className="feature-card">
+                <h3>📊 Custom Grading System</h3>
+                <p>Choose American, British, WAEC, Nigerian (A1-F9), or fully custom grading scales. Set your exact CA weights!</p>
               </div>
-              <div className="ai-feature-card">
-                <div className="ai-card-icon">⚡</div>
-                <h3>Real-Time Analysis</h3>
-                <p>Instant feedback on student submissions, helping them learn and improve faster.</p>
+              <div className="feature-card">
+                <h3>📈 Admin Workload Insights</h3>
+                <p>See exactly what each teacher is doing. Track how many classes, subjects, and students they manage.</p>
+              </div>
+              <div className="feature-card">
+                <h3>🛡️ Secure Anti-Cheat</h3>
+                <p>PROTECT Mode: tab switching blocked, system focus lock, copy/paste disabled, and randomized exam views.</p>
+              </div>
+              <div className="feature-card">
+                <h3>📲 Parent Access</h3>
+                <p>Parents get a secure portal to see their children's results, grades, and teacher comments in real-time.</p>
               </div>
             </div>
           </div>
           <div className="split-image">
-            <div className="blob-shape">
+            <div className="blob-shape wide-blob">
               <img 
-                src="/images/ai-checker-dashboard.jpg" 
-                alt="AI Checker dashboard showing plagiarism detection results" 
+                src="/images/features-dashboard.png" 
+                alt="Features dashboard showing exam creation interface" 
                 className="blob-image"
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
@@ -251,8 +294,8 @@ export default function LandingPage() {
                     const fallback = document.createElement('div');
                     fallback.className = 'blob-placeholder';
                     fallback.innerHTML = `
-                      <span class="blob-icon">🧠</span>
-                      <span class="blob-text">AI Checker Dashboard</span>
+                      <span class="blob-icon">📊</span>
+                      <span class="blob-text">Feature Dashboard</span>
                     `;
                     parent.appendChild(fallback);
                   }
@@ -273,77 +316,17 @@ export default function LandingPage() {
             <div className="step-card">
               <div className="step-number">1</div>
               <h3>📝 Create / Upload Content</h3>
-              <p>Upload syllabus, PDFs, CSV, or let AI generate 50 MCQs/theory questions instantly.</p>
+              <p>Teacher inputs the subject and topic or uploads lesson notes, AI generates MCQs/Theory questions instantly.</p>
             </div>
             <div className="step-card">
               <div className="step-number">2</div>
-              <h3>⚙️ Configure Your Exam</h3>
-              <p>Choose question mix (MCQ + theory), shuffle options, set timers, enable PROTECT anti-cheat rules.</p>
+              <h3>🎯 Assign & Deliver</h3>
+              <p>Students take secure randomised exams on their devices. No two students see the same questions at the same time.</p>
             </div>
             <div className="step-card">
               <div className="step-number">3</div>
-              <h3>🎯 Deliver & Auto-Grade</h3>
-              <p>Students take secure randomised exams. AI auto-grades, provides transparent feedback, lecturer final review.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ FEATURES SECTION ============ */}
-      <section className="section features-section" id="features">
-        <div className="container split-layout">
-          <div className="split-content">
-            <div className="section-header">
-              <h2>Core Features</h2>
-            </div>
-            <div className="features-grid">
-              <div className="feature-card">
-                <h3>🧠 AI Question Bank</h3>
-                <p>Generate from documents, syllabus, CSV, or past history. Intelligent tagging by topic, difficulty, Bloom's taxonomy.</p>
-              </div>
-              <div className="feature-card">
-                <h3>🛡️ Secure Anti-Cheat</h3>
-                <p>PROTECT Mode: tab switching blocked, system focus lock, screen monitoring, copy/paste disabled.</p>
-              </div>
-              <div className="feature-card">
-                <h3>📊 Auto-Grading + Rubrics</h3>
-                <p>AI evaluates theory + MCQ with WAEC/NECO/university rubrics. Lecturer override always available.</p>
-              </div>
-              <div className="feature-card">
-                <h3>🎲 Randomised Exam Views</h3>
-                <p>Every student gets unique question combinations and ordering — no two exams identical.</p>
-              </div>
-              <div className="feature-card">
-                <h3>📖 Lesson Notes & Plans</h3>
-                <p>One-click generation of structured lesson notes and weekly lesson plans aligned with Nigerian curriculum.</p>
-              </div>
-              <div className="feature-card">
-                <h3>📈 Analytics & Feedback</h3>
-                <p>Detailed score breakdown, item analysis, and personalised student feedback.</p>
-              </div>
-            </div>
-          </div>
-          <div className="split-image">
-            <div className="blob-shape wide-blob">
-              <img 
-                src="/images/features-dashboard.jpg" 
-                alt="Features dashboard showing exam creation interface" 
-                className="blob-image"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.style.display = 'none';
-                  const parent = target.parentElement;
-                  if (parent) {
-                    const fallback = document.createElement('div');
-                    fallback.className = 'blob-placeholder';
-                    fallback.innerHTML = `
-                      <span class="blob-icon">📊</span>
-                      <span class="blob-text">Feature Dashboard</span>
-                    `;
-                    parent.appendChild(fallback);
-                  }
-                }}
-              />
+              <h3>📊 Autograde & AI Feedback</h3>
+              <p>AI auto-grades, provides instant feedback, teacher reviews and generate results to students and parents</p>
             </div>
           </div>
         </div>
@@ -381,84 +364,30 @@ export default function LandingPage() {
             </div>
             <div className="impact-grid">
               <div className="impact-card">
-                <h3>👩‍🏫 For Lecturers</h3>
+                <h3>👩‍🏫 For School Admins</h3>
                 <ul>
-                  <li>✔ Instant question creation (95% time saved)</li>
-                  <li>✔ AI reduces marking by 90%</li>
-                  <li>✔ Zero cheating incidents</li>
+                  <li>✔ Drastically cut examination printing costs</li>
+                  <li>✔ Track teacher workloads and performance</li>
+                  <li>✔ Ensure zero cheating across the entire school</li>
                 </ul>
               </div>
               <div className="impact-card">
-                <h3>🎓 For Students</h3>
+                <h3>📚 For Teachers</h3>
+                <ul>
+                  <li>✔ Instant question & lesson note generation</li>
+                  <li>✔ AI reduces manual marking by 90%</li>
+                  <li>✔ Custom rubrics, CAs, and full grade override</li>
+                </ul>
+              </div>
+              <div className="impact-card">
+                <h3>🎓 For Students & Parents</h3>
                 <ul>
                   <li>✔ Fair, randomised assessments</li>
                   <li>✔ Instant feedback on theory answers</li>
-                  <li>✔ Secure, distraction-free environment</li>
-                </ul>
-              </div>
-              <div className="impact-card">
-                <h3>🏛️ For Institutions</h3>
-                <ul>
-                  <li>✔ Trustworthy exam delivery</li>
-                  <li>✔ Scalable (10,000+ concurrent users)</li>
-                  <li>✔ Full audit trails & malpractice reduction</li>
+                  <li>✔ Parent portal shows real-time progress</li>
                 </ul>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ AI POWERED SECTION ============ */}
-      <section className="section split-section">
-        <div className="container split-layout">
-          <div className="split-content">
-            <h2>AI-Powered, Lecturer-Controlled</h2>
-            <ul className="feature-list">
-              <li>✓ AI creates marking guides and model answers</li>
-              <li>✓ You review, adjust rubrics, and override any grade</li>
-              <li>✓ You decide final marks and publish results</li>
-              <li>✓ Full teacher-centric control — no black boxes</li>
-            </ul>
-          </div>
-          <div className="split-image">
-            <div className="blob-shape">
-              <img 
-                src="/images/ai-powered.jpg" 
-                alt="AI-powered teacher control panel" 
-                className="blob-image"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.style.display = 'none';
-                  const parent = target.parentElement;
-                  if (parent) {
-                    const fallback = document.createElement('div');
-                    fallback.className = 'blob-placeholder';
-                    fallback.innerHTML = `
-                      <span class="blob-icon">⚙️</span>
-                      <span class="blob-text">Teacher Control Panel</span>
-                    `;
-                    parent.appendChild(fallback);
-                  }
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ BUILT FOR ALL EDUCATORS ============ */}
-      <section className="section educators-section">
-        <div className="container">
-          <div className="section-header text-center">
-            <h2>Built for All Educators</h2>
-          </div>
-          <div className="use-cases">
-            <span>🏛️ University Exams (Federal/Private)</span>
-            <span>📚 Secondary School Tests (WAEC/NECO)</span>
-            <span>📝 Continuous Assessments (CATs)</span>
-            <span>🎯 Practice Tests & Mock Exams</span>
-            <span>💼 Professional Certification Bodies</span>
           </div>
         </div>
       </section>
@@ -467,71 +396,23 @@ export default function LandingPage() {
       <section className="section testimonials-section">
         <div className="container">
           <div className="section-header text-center">
-            <h2>What Educators Say</h2>
+            <h2>What School Leaders Say</h2>
           </div>
           <div className="testimonials-grid">
             <div className="testimonial-card">
               <div className="avatar"></div>
-              <p>"JUST CBT AI saved me 15+ hours per exam cycle and completely stopped cheating in my 400-level class."</p>
-              <cite>— Prof. Adewale, Computer Science, UNILAG</cite>
+              <p>"JUST CBT AI saved our school over ₦200,000 in printing costs for one term alone, and completely stopped cheating in our SSS3 exams."</p>
+              <cite>— Mr. Adebayo, Principal, Lagos</cite>
             </div>
             <div className="testimonial-card">
               <div className="avatar"></div>
-              <p>"My SSS3 students now take secure maths exams with LaTeX support – the auto-grading is incredibly accurate."</p>
-              <cite>— Mrs. Okafor, Mathematics, Abuja</cite>
+              <p>"My teachers now generate their lesson plans and exams in minutes. The custom CA grading system matches our school rules perfectly."</p>
+              <cite>— Mrs. Okonkwo, Academic Director, Abuja</cite>
             </div>
             <div className="testimonial-card">
               <div className="avatar"></div>
-              <p>"The randomised question sets eliminated exam malpractice completely. Best investment our school made."</p>
-              <cite>— Dr. Bello, Exam Officer, Lagos</cite>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ PRICING ============ */}
-      <section className="section pricing-section" id="pricing">
-        <div className="container">
-          <div className="section-header text-center">
-            <h2>Simple, Transparent Pricing</h2>
-          </div>
-          <div className="pricing-grid">
-            <div className="pricing-card">
-              <h3>👤 Lecturer (Individual)</h3>
-              <p className="price">5 free credits on signup</p>
-              <ul>
-                <li>₦1,000 for 4 credits</li>
-                <li>₦5,000 for 25 credits</li>
-                <li>₦10,000 for 60 credits</li>
-                <li>Email support</li>
-              </ul>
-              <button onClick={() => navigate('/login')} className="btn-outline">Get Started</button>
-            </div>
-            <div className="pricing-card featured">
-              <h3>🏫 Secondary School</h3>
-              <p className="price">₦60,000 <span>per term (90 days)</span></p>
-              <ul>
-                <li>Up to 50 lecturers</li>
-                <li>100 credits per lecturer</li>
-                <li>Full PROTECT anti-cheat</li>
-                <li>Lesson notes & plans generation</li>
-                <li>Export PDF/Word/Excel</li>
-                <li>Email + Phone support (9-5)</li>
-              </ul>
-              <button onClick={() => navigate('/login')} className="btn-primary">Contact Sales</button>
-            </div>
-            <div className="pricing-card">
-              <h3>🏛️ University / Institution</h3>
-              <p className="price">₦400,000 <span>per year</span></p>
-              <ul>
-                <li>Up to 200 lecturers</li>
-                <li>500 credits per lecturer</li>
-                <li>Unlimited students</li>
-                <li>24/7 priority support</li>
-                <li>2 free training sessions</li>
-                <li>Data migration included</li>
-              </ul>
-              <button onClick={() => navigate('/login')} className="btn-outline">Contact Sales</button>
+              <p>"The admin workload insights are a game-changer. I can finally see exactly what each teacher is doing in real-time."</p>
+              <cite>— Dr. Bello, Proprietor, Ibadan</cite>
             </div>
           </div>
         </div>
@@ -556,13 +437,13 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ============ CONTACT ============ */}
+      {/* ============ CONTACT (Real Form) ============ */}
       <section className="section contact-section" id="contact">
         <div className="container split-layout reverse">
           <div className="split-image">
             <div className="blob-shape">
               <img 
-                src="/images/contact-support.jpg" 
+                src="/images/contact-support.png" 
                 alt="Customer support team illustration" 
                 className="blob-image"
                 onError={(e) => {
@@ -583,21 +464,34 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="split-content contact-form">
-            <h2>Get Support</h2>
-            <form onSubmit={(e) => e.preventDefault()}>
-              <input type="text" placeholder="Full Name" aria-label="Your name" />
-              <input type="email" placeholder="Email Address" aria-label="Your email address" />
-              <select aria-label="Institution type">
+            <h2>Get Support / Request a Demo</h2>
+            {formStatus === 'success' && (
+              <div className="form-success" style={{ color: '#166534', padding: '10px', background: '#dcfce7', borderRadius: '8px', marginBottom: '16px' }}>
+                ✅ Message sent successfully! We will get back to you shortly.
+              </div>
+            )}
+            {formStatus === 'error' && (
+              <div className="form-error" style={{ color: '#991b1b', padding: '10px', background: '#fee2e2', borderRadius: '8px', marginBottom: '16px' }}>
+                ❌ Failed to send. Please try again or call us directly.
+              </div>
+            )}
+            <form onSubmit={handleContactSubmit}>
+              <input type="hidden" name="_subject" value="New Inquiry from JUST CBT AI Landing Page" />
+              <input type="text" name="name" placeholder="Full Name" aria-label="Your name" required />
+              <input type="email" name="email" placeholder="Email Address" aria-label="Your email address" required />
+              <select name="institution" aria-label="Institution type">
+                <option value="">Select Institution Type</option>
                 <option>Secondary School</option>
-                <option>University</option>
-                <option>Polytechnic</option>
+                <option>College</option>
                 <option>Other</option>
               </select>
-              <textarea placeholder="Your Message" rows={4} aria-label="Your message"></textarea>
-              <button type="submit" className="btn-primary">Send Message</button>
+              <textarea name="message" placeholder="Your Message" rows={4} aria-label="Your message" required></textarea>
+              <button type="submit" className="btn-primary" disabled={formLoading}>
+                {formLoading ? 'Sending...' : 'Send Message'}
+              </button>
             </form>
             <div className="contact-info">
-              📧 hello@justcbt.ai | 📞 +234 (0) 123 456 7890
+              📞 <a href="tel:+2348130458020">+234 813 045 8020</a> | 💬 <a href="https://wa.me/2348130458020" target="_blank" rel="noopener noreferrer">WhatsApp Us</a>
             </div>
           </div>
         </div>
@@ -609,25 +503,26 @@ export default function LandingPage() {
           <div className="footer-grid">
             <div>
               <h3>JUST CBT AI</h3>
-              <p>Secure, AI-driven exams for Nigeria.</p>
+              <p>Secure, AI-driven exams for Secondary Schools.</p>
             </div>
             <div>
               <h4>Product</h4>
               <a href="#features" onClick={(e) => handleSmoothScroll(e, 'features')}>Features</a>
-              <a href="#ai-checker" onClick={(e) => handleSmoothScroll(e, 'ai-checker')}>AI Checker</a>
-              <a href="#pricing" onClick={(e) => handleSmoothScroll(e, 'pricing')}>Pricing</a>
+              <a href="#why" onClick={(e) => handleSmoothScroll(e, 'why')}>Why Us</a>
+              <a href="#how-it-works" onClick={(e) => handleSmoothScroll(e, 'how-it-works')}>How It Works</a>
             </div>
             <div>
               <h4>Support</h4>
               <a href="#contact" onClick={(e) => handleSmoothScroll(e, 'contact')}>Contact</a>
-              <a href="#">Help Center</a>
-              <a href="#">API Docs</a>
+              <a href="#faq" onClick={(e) => handleSmoothScroll(e, 'faq')}>FAQ</a>
+              <a href="#" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+              <a href="#" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+              <a href="#" target="_blank" rel="noopener noreferrer">Compliance</a>
             </div>
             <div>
-              <h4>Legal</h4>
-              <a href="#">Terms of Service</a>
-              <a href="#">Privacy Policy</a>
-              <a href="#">Compliance</a>
+              <h4>Connect</h4>
+              <a href="tel:+2348130458020">📞 +234 813 045 8020</a>
+              <a href="https://wa.me/2348130458020" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>
             </div>
           </div>
           <div className="footer-bottom">

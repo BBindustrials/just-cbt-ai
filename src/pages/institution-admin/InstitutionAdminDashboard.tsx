@@ -2578,6 +2578,7 @@ export const InstitutionAdminDashboard = () => {
                       const assignments = isSecondary ? teacherSubjects.filter(ts => ts.teacher_id === teacher.id) : teacherCourses.filter(tc => tc.teacher_id === teacher.id);
                       // Calculate workload
                       const classIds = [...new Set(assignments.map(a => (a as TeacherSubject).class_id || '').filter(Boolean))];
+                      const subjectCount = [...new Set(assignments.map(a => (a as TeacherSubject).subject_id || '').filter(Boolean))].length;
                       const studentCount = students.filter(s => classIds.includes(s.class_id || '')).length;
                       return (
                         <tr key={teacher.id}>
@@ -2600,7 +2601,7 @@ export const InstitutionAdminDashboard = () => {
                           </td>
                           <td>
                             <span className="workload-badge">
-                              📚 {classIds.length} {isSecondary ? 'classes' : 'courses'} | 🎓 {studentCount} students
+                              {classIds.length} {isSecondary ? 'classes' : 'courses'} | {subjectCount} subjects | {studentCount} students
                             </span>
                           </td>
                           <td>

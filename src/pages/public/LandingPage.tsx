@@ -5,11 +5,13 @@ import './Landing.css';
 
 // Typing animation phrases
 const phrases = [
+  "Autograde Theory Exams in Minutes.",
   "Save money on theory exam printing.",
+  "Generate MCQs and Theory Exams in seconds.",
+  "Generate Lesson Notes & Plans in Seconds.",
+  "Stop Student Cheating Instantly.",
   "Save hours grading exams manually.",
-  "Stop student cheating for good.",
-  "Generate MCQs and Theory in seconds.",
-  "Get automatic AI feedback for students."
+  "Get AI feedbacks/comments for students."
 ];
 
 // FAQ data

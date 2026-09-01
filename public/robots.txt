@@ -1,3 +1,22 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api
+
+# Allow AI Bots to crawl your site (AEO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
 Sitemap: https://just-cbt-ai.vercel.app/sitemap.xml

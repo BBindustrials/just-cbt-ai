@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://just-cbt-ai.vercel.app/sitemap.xml

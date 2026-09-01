@@ -64,8 +64,9 @@ export const CreateInstitutionFormPage = () => {
         throw new Error('Institution creation returned no data');
       }
 
+      // Generate Invite Link
       const inviteCode = generateInviteCode();
-      const fullLink = `justcbt-institution-admin-invite-${inviteCode}`;
+      const fullLink = `${window.location.origin}/accept-invitation?token=${inviteCode}`;
       
       const { error: inviteError } = await supabase
         .from('invite_links')
@@ -79,13 +80,15 @@ export const CreateInstitutionFormPage = () => {
         });
 
       if (inviteError) {
-        console.warn('Invite link creation failed, but institution was created');
+        console.warn('Invite link creation failed, but institution was created:', inviteError.message);
       }
 
       // Navigate back to dashboard with success message
       navigate('/platform-admin', { 
         state: { 
-          message: `✅ Institution "${institutionName}" created successfully! Invitation link sent to ${adminEmail}` 
+          message: inviteError 
+            ? `✅ Institution "${institutionName}" created successfully! (⚠️ Invite link failed - please generate manually)`
+            : `✅ Institution "${institutionName}" created successfully! Invitation link sent to ${adminEmail}` 
         } 
       });
 

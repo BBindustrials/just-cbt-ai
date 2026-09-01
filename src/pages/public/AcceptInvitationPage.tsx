@@ -169,11 +169,9 @@ export const AcceptInvitationPage = () => {
       console.log('🏛️ Institution ID:', invitationData?.institution_id);
       console.log('👤 Role from invite:', invitationData?.role);
 
-      // STEP 1: Check if user already exists in auth
-      let userId: string;
-      let isNewUser = false;
+      let userId: string = '';
 
-      // Try to find existing user by email
+      // STEP 1: Check if user already exists in auth
       const { data: existingUsers, error: listError } = await supabaseAdmin.auth.admin.listUsers();
       
       if (!listError && existingUsers) {
@@ -181,7 +179,6 @@ export const AcceptInvitationPage = () => {
         if (existingUser) {
           console.log('📝 User already exists:', existingUser.id);
           userId = existingUser.id;
-          isNewUser = false;
         }
       }
 
@@ -223,13 +220,11 @@ export const AcceptInvitationPage = () => {
           }
 
           userId = fallbackData.user.id;
-          isNewUser = true;
         } else {
           if (!authData?.user?.id) {
             throw new Error('Failed to create account - no user returned');
           }
           userId = authData.user.id;
-          isNewUser = true;
         }
       }
 
@@ -275,9 +270,9 @@ export const AcceptInvitationPage = () => {
           }
         }
       } else {
-        // Create profile
+        // Create profile using admin client to bypass RLS
         console.log('📝 Creating profile...');
-        const { error: insertError } = await supabase
+        const { error: insertError } = await supabaseAdmin
           .from('profiles')
           .insert({
             id: userId,
@@ -293,7 +288,25 @@ export const AcceptInvitationPage = () => {
 
         if (insertError) {
           console.error('❌ Profile insert error:', insertError);
-          throw new Error(`Failed to create profile: ${insertError.message}`);
+
+          // Fallback to regular client if admin insert fails
+          const { error: fallbackInsertError } = await supabase
+            .from('profiles')
+            .insert({
+              id: userId,
+              institution_id: invitationData?.institution_id,
+              role: role,
+              first_name: firstName,
+              last_name: lastName,
+              email: email,
+              is_active: true,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+
+          if (fallbackInsertError) {
+            throw new Error(`Failed to create profile: ${fallbackInsertError.message}`);
+          }
         }
       }
 

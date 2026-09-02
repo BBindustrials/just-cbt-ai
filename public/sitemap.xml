@@ -1,31 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://just-cbt-ai.vercel.app/</loc>
+    <loc>https://justcbtai.com/</loc>
     <lastmod>2026-09-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://just-cbt-ai.vercel.app/login</loc>
+    <loc>https://justcbtai.com/login</loc>
     <lastmod>2026-09-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://just-cbt-ai.vercel.app/accept-invitation</loc>
+    <loc>https://justcbtai.com/accept-invitation</loc>
     <lastmod>2026-09-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://just-cbt-ai.vercel.app/terms-of-service</loc>
+    <loc>https://justcbtai.com/terms-of-service</loc>
     <lastmod>2026-09-01</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://just-cbt-ai.vercel.app/privacy-policy</loc>
+    <loc>https://justcbtai.com/privacy-policy</loc>
     <lastmod>2026-09-01</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>

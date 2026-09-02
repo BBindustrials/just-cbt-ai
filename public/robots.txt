@@ -19,4 +19,4 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
-Sitemap: https://just-cbt-ai.vercel.app/sitemap.xml
+Sitemap: https://justcbtai.com/sitemap.xml

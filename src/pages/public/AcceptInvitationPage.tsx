@@ -500,7 +500,7 @@ export const AcceptInvitationPage = () => {
               ✉️ Invitation
             </div>
             <h1>Accept Your Invitation</h1>
-            <p>You've been invited to join <strong>JUST CBT AI</strong> as a <strong>{roleDisplay}</strong></p>
+            <p>You've been invited to join <strong>JustCBT</strong> as a <strong>{roleDisplay}</strong></p>
             {invitationData?.institution && (
               <div style={{
                 marginTop: '8px',

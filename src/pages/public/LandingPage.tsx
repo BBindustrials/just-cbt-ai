@@ -5,23 +5,65 @@ import './Landing.css';
 
 // Typing animation phrases
 const phrases = [
-  "Autograde Theory Exams in Minutes.",
-  "Save money on theory exam printing.",
-  "Generate MCQs and Theory Exams in seconds.",
-  "Generate Lesson Notes & Plans in Seconds.",
-  "Stop Student Cheating Instantly.",
-  "Save hours grading exams manually.",
-  "Get AI feedbacks/comments for students."
+  "Create Exams in Minutes.",
+  "Mark Theory Exams with AI.",
+  "Generate MCQs & Theory Questions.",
+  "Run Secure Online Exams.",
+  "Save Thousands of Naira on Printing.",
+  "Save Hours on Manual Marking.",
+  "Get Instant AI Feedback for Students."
 ];
 
 // FAQ data
 const faqItems = [
-  { q: "How does JUST CBT AI help my school save money?", a: "Our platform completely eliminates the need to print and manually distribute theory exam papers and answer sheets. You generate a digital exam once, and every student takes it on their own device. This cuts printing costs by over 80%." },
-  { q: "How does the auto-grading work?", a: "AI automatically grades both MCQ and Theory exams instantly. For Theory, we use WAEC/NECO standard rubrics. Teachers can review, adjust, and override any grade before results are published." },
-  { q: "How does anti-cheating work?", a: "We built PROTECT mode: browser lock, system focus lock, tab switching prevention, copy/paste block, and random question ordering so no two students get the same exam at the same time." },
-  { q: "Can I customize the grading system?", a: "Yes. We support American (A-F), British, WAEC (A1-F9), or fully Custom grading scales. You can set your CA (Continuous Assessment) weights to match your school's exact rules." },
-  { q: "Can teachers generate lesson notes and plans?", a: "Absolutely. Our AI generates structured lesson notes and weekly lesson plans based on the Nigerian curriculum in just one click, saving teachers hours of prep time." },
-  { q: "Can the school admin monitor teacher workloads?", a: "Yes. Admin dashboards provide deep insights into how many classes, subjects, and students each teacher is handling, so you can balance workloads effectively." }
+  {
+    q: "How does JustCBT help my school save money?",
+    a: "JustCBT reduces the need to print examination papers, answer sheets, and booklets. Create a digital exam once and deliver it to students on their devices, helping your school significantly reduce examination printing costs."
+  },
+  {
+    q: "How does the AI auto-grading work?",
+    a: "AI automatically grades both MCQ and theory answers. For theory questions, grading can follow defined marking criteria and WAEC/NECO-style rubrics. Teachers can review, adjust, and override any AI-generated mark before results are published."
+  },
+  {
+    q: "How does the anti-cheating system work?",
+    a: "Our PROTECT Mode includes browser lockdown, system focus lock, tab-switching prevention, copy-and-paste restrictions, developer tools restrictions, and randomized question ordering to help reduce opportunities for cheating during online examinations."
+  },
+  {
+    q: "Can I customize the grading system?",
+    a: "Yes. JustCBT supports American (A–F), British, WAEC (A1–F9), Nigerian, and fully custom grading scales. You can also set your school's exact CA and examination weightings."
+  },
+  {
+    q: "Can teachers generate examination questions?",
+    a: "Yes. Teachers can generate MCQ and theory questions from their subject, class, and list of topics. They can also upload lesson notes and let AI generate relevant questions from the content."
+  },
+  {
+    q: "Can teachers generate lesson notes and lesson plans?",
+    a: "Absolutely. Our AI generates structured lesson notes and weekly lesson plans aligned with the Nigerian curriculum, helping teachers save valuable preparation time."
+  },
+  {
+    q: "Does JustCBT work with our existing school curriculum?",
+    a: "Yes. JustCBT is designed to support the Nigerian curriculum. Teachers can create content based on their subjects, classes, topics, and lesson notes while customizing assessments to fit their school's academic structure."
+  },
+  {
+    q: "Can school administrators monitor teacher workloads?",
+    a: "Yes. The admin dashboard provides insights into the classes, subjects, and students assigned to each teacher, helping school administrators monitor workloads and distribute responsibilities more effectively."
+  },
+  {
+    q: "Can teachers review AI-generated marks?",
+    a: "Yes. Teachers always retain the final say. They can review AI-generated marks, make corrections, override grades, and approve results before they are released to students or parents."
+  },
+  {
+    q: "Can parents see their child's results?",
+    a: "Yes. Parents can access their child's academic performance, results, and progress through the parent portal, based on the features enabled by the school."
+  },
+  {
+    q: "Do students need a computer to take exams?",
+    a: "No. JustCBT is designed to work on supported smartphones, tablets, and computers, giving schools flexibility in choosing the devices students use for examinations."
+  },
+  {
+    q: "What happens if a student loses internet connection during an exam?",
+    a: "JustCBT is designed to handle temporary connectivity interruptions as smoothly as possible. Depending on the school's configuration and the device being used, a student's exam progress can be preserved so they can continue when the connection is restored."
+  }
 ];
 
 export default function LandingPage() {
@@ -40,22 +82,27 @@ export default function LandingPage() {
     const currentPhrase = phrases[phraseIndex];
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    if (!deleting && charIndex <= currentPhrase.length) {
+    if (!deleting && charIndex < currentPhrase.length) {
+      // Typing speed: 55ms per character
       timeout = setTimeout(() => {
         setDisplayText(currentPhrase.slice(0, charIndex + 1));
         setCharIndex(charIndex + 1);
-      }, 80);
-    } else if (!deleting && charIndex > currentPhrase.length) {
-      timeout = setTimeout(() => setDeleting(true), 1500);
-    } else if (deleting && charIndex >= 0) {
+      }, 55);
+    } else if (!deleting && charIndex >= currentPhrase.length) {
+      // HOLD FOR 5 SECONDS (5000ms) before deleting
+      timeout = setTimeout(() => setDeleting(true), 5000);
+    } else if (deleting && charIndex > 0) {
+      // Deleting speed: 35ms per character (smooth)
       timeout = setTimeout(() => {
         setDisplayText(currentPhrase.slice(0, charIndex - 1));
         setCharIndex(charIndex - 1);
-      }, 50);
-    } else if (deleting && charIndex < 0) {
+      }, 35);
+    } else if (deleting && charIndex <= 0) {
+      // Short pause before typing the next phrase
       setDeleting(false);
       setPhraseIndex((phraseIndex + 1) % phrases.length);
       setCharIndex(0);
+      timeout = setTimeout(() => setDisplayText(''), 300);
     }
 
     return () => clearTimeout(timeout);
@@ -82,6 +129,19 @@ export default function LandingPage() {
     setMobileMenuOpen(false);
   };
 
+  // Navigate handlers
+  const handleGetStarted = () => {
+    navigate('/book-demo');
+  };
+
+  const handleLogin = () => {
+    navigate('/login');
+  };
+
+  const handleNavGetStarted = () => {
+    navigate('/book-demo');
+  };
+
   // Real Contact Form Submission
   const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -92,14 +152,15 @@ export default function LandingPage() {
     const formData = new FormData(form);
 
     try {
-      // Using FormSubmit.co to send emails without a backend
-      const response = await fetch(`https://formsubmit.co/ajax/${formData.get('email')}`, {
+      const response = await fetch('https://formsubmit.co/ajax/bbaitechofficial@gmail.com', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
         body: JSON.stringify({
+          _subject: 'New Inquiry from JustCBT Landing Page',
+          _template: 'table',
           name: formData.get('name'),
           email: formData.get('email'),
           institution: formData.get('institution'),
@@ -127,7 +188,10 @@ export default function LandingPage() {
       {/* ============ NAVIGATION BAR ============ */}
       <nav className="navbar">
         <div className="container nav-container">
-          <div className="logo">JUST CBT AI</div>
+          <div className="logo" onClick={() => navigate('/')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <img src="/logo.png" alt="JustCBT Logo" style={{ width: '35px', height: '35px', objectFit: 'contain' }} />
+            <span>JustCBT</span>
+          </div>
           <button 
             className="nav-toggle" 
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -142,8 +206,8 @@ export default function LandingPage() {
             <a href="#contact" onClick={(e) => handleSmoothScroll(e, 'contact')}>Contact</a>
           </div>
           <div className="nav-buttons">
-            <button onClick={() => navigate('/login')} className="btn-outline-small">Login</button>
-            <button onClick={() => navigate('/login')} className="btn-primary-small">Get Started</button>
+            <button onClick={handleLogin} className="btn-outline-small">Login</button>
+            <button onClick={handleNavGetStarted} className="btn-primary-small">Get Started</button>
           </div>
         </div>
       </nav>
@@ -158,13 +222,18 @@ export default function LandingPage() {
               <span className="cursor">|</span>
             </h1>
             <p className="hero-subheadline">
-              The all-in-one Exam Management System for School Admins, Teachers, Students, and Parents. 
-              Generate, assign, and auto-grade exams in minutes — both Theory or MCQs.
-              Say goodbye to theory exam printing, manual grading, and student cheating.
+              JustCBT is the AI-powered exam platform built for Nigerian schools. 
+              Create MCQ and theory questions from your topics or lesson notes, 
+              conduct secure online exams, and mark hundreds of scripts in minutes. 
+              Reduce exam printing costs, save teachers hours of manual marking, 
+              and strengthen examination security — all in one platform.
             </p>
             <div className="hero-buttons">
-              <button onClick={() => navigate('/login')} className="btn-primary">🚀 Get Started</button>
-              <button className="btn-secondary" onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>
+              <button onClick={handleGetStarted} className="btn-primary">🚀 Get Started</button>
+              <button 
+                className="btn-secondary" 
+                onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}
+              >
                 📄 How It Works
               </button>
             </div>
@@ -223,31 +292,31 @@ export default function LandingPage() {
           </div>
           <div className="split-content">
             <div className="section-header">
-              <h2>Why JUST CBT AI?</h2>
+              <h2>Why JustCBT?</h2>
               <p className="subtitle">The ultimate toolkit for modern secondary school management.</p>
             </div>
             <div className="cards-grid">
               <div className="card">
                 <div className="card-icon">💰</div>
                 <h3>Reduce Printing Costs</h3>
-                <p>Stop buying papers and ink for theory exams. Our platform digitizes everything, saving your school thousands every term.</p>
+                <p>Say goodbye to the cost and stress of printing theory exams, answer sheets, and booklets - helping your school save thousands of naira every term.</p>
               </div>
               <div className="card">
                 <div className="card-icon">🤖</div>
                 <h3>AI Auto-Grading</h3>
-                <p>Instantly grade both MCQs and Theory questions with WAEC/NECO rubrics. Teachers retain full control to review and override.</p>
+                <p>Instantly mark both MCQ and theory questions with AI. Teachers stay in full control, with the ability to review and override AI-generated marks.</p>
               </div>
               <div className="card">
                 <div className="card-icon">📚</div>
                 <h3>AI Question Bank</h3>
-                <p>Generate MCQs and Theory questions from your syllabus in seconds, or upload PDF/CSV and let AI organize them.</p>
+                <p>Generate MCQ and theory exam questions from your list of topics in seconds, or upload your lesson notes and let AI create the questions for you.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ============ FEATURES SECTION (Tailored to Secondary Schools) ============ */}
+      {/* ============ FEATURES SECTION ============ */}
       <section className="section features-section" id="features">
         <div className="container split-layout">
           <div className="split-content">
@@ -258,27 +327,27 @@ export default function LandingPage() {
             <div className="features-grid">
               <div className="feature-card">
                 <h3>📖 Lesson Notes & Plans</h3>
-                <p>One-click generation of structured lesson notes and weekly lesson plans aligned with the Nigerian curriculum.</p>
+                <p>Generate structured lesson notes and weekly lesson plans in one click, aligned with the Nigerian curriculum.</p>
               </div>
               <div className="feature-card">
-                <h3>💬 AI Feedback for Students</h3>
-                <p>Generate meaningful, personalized comments on student performance to help them improve faster.</p>
+                <h3>📖 AI Question Bank</h3>
+                <p>Generate hundreds of MCQ and theory questions in minutes using AI—from your list of topics or uploaded lesson notes.</p>
               </div>
               <div className="feature-card">
-                <h3>📊 Custom Grading System</h3>
-                <p>Choose American, British, WAEC, Nigerian (A1-F9), or fully custom grading scales. Set your exact CA weights!</p>
-              </div>
-              <div className="feature-card">
-                <h3>📈 Admin Workload Insights</h3>
-                <p>See exactly what each teacher is doing. Track how many classes, subjects, and students they manage.</p>
+                <h3>📖 AI-Powered Grading</h3>
+                <p>Mark hundreds of student scripts in minutes, covering both MCQs and theory questions, with customized performance feedback for each student.</p>
               </div>
               <div className="feature-card">
                 <h3>🛡️ Secure Anti-Cheat</h3>
-                <p>PROTECT Mode: tab switching blocked, system focus lock, copy/paste disabled, and randomized exam views.</p>
+                <p>Block tab switching, lock system focus, disable copy and paste, restrict developer tools, and randomize exam views to help prevent cheating.</p>
               </div>
               <div className="feature-card">
-                <h3>📲 Parent Access</h3>
-                <p>Parents get a secure portal to see their children's results, grades, and teacher comments in real-time.</p>
+                <h3>📊 Custom Grading System</h3>
+                <p>Choose from American, British, WAEC, Nigerian (A1–F9), or fully custom grading scales. Set your exact CA and examination weightings.</p>
+              </div>
+              <div className="feature-card">
+                <h3>💬 AI Report Card Comments</h3>
+                <p>Generate meaningful, personalized comments on each student's performance for their report card.</p>
               </div>
             </div>
           </div>
@@ -318,17 +387,17 @@ export default function LandingPage() {
             <div className="step-card">
               <div className="step-number">1</div>
               <h3>📝 Create / Upload Content</h3>
-              <p>Teacher inputs the subject and topic or uploads lesson notes, AI generates MCQs/Theory questions instantly.</p>
+              <p>Enter the subject, topic, and class, or upload your lesson notes. AI instantly generates relevant MCQ and theory questions.</p>
             </div>
             <div className="step-card">
               <div className="step-number">2</div>
               <h3>🎯 Assign & Deliver</h3>
-              <p>Students take secure randomised exams on their devices. No two students see the same questions at the same time.</p>
+              <p>Assign the exam to your students and let them take it securely on their devices. Questions can be randomized so students receive different question sets.</p>
             </div>
             <div className="step-card">
               <div className="step-number">3</div>
               <h3>📊 Autograde & AI Feedback</h3>
-              <p>AI auto-grades, provides instant feedback, teacher reviews and generate results to students and parents</p>
+              <p>AI automatically grades MCQ and theory answers, provides personalized performance feedback, and generates results for teachers, students, and parents. Teachers can review and adjust marks before results are released.</p>
             </div>
           </div>
         </div>
@@ -368,25 +437,25 @@ export default function LandingPage() {
               <div className="impact-card">
                 <h3>👩‍🏫 For School Admins</h3>
                 <ul>
-                  <li>✔ Drastically cut examination printing costs</li>
+                  <li>✔ Drastically reduce examination printing costs</li>
                   <li>✔ Track teacher workloads and performance</li>
-                  <li>✔ Ensure zero cheating across the entire school</li>
+                  <li>✔ Strengthen examination security and reduce cheating</li>
                 </ul>
               </div>
               <div className="impact-card">
                 <h3>📚 For Teachers</h3>
                 <ul>
-                  <li>✔ Instant question & lesson note generation</li>
-                  <li>✔ AI reduces manual marking by 90%</li>
-                  <li>✔ Custom rubrics, CAs, and full grade override</li>
+                  <li>✔ Generate questions and lesson notes instantly</li>
+                  <li>✔ Reduce manual marking by up to 90%</li>
+                  <li>✔ Use custom rubrics, CA weightings, and full mark overrides</li>
                 </ul>
               </div>
               <div className="impact-card">
                 <h3>🎓 For Students & Parents</h3>
                 <ul>
-                  <li>✔ Fair, randomised assessments</li>
-                  <li>✔ Instant feedback on theory answers</li>
-                  <li>✔ Parent portal shows real-time progress</li>
+                  <li>✔ Take fair, randomized assessments</li>
+                  <li>✔ Receive instant feedback on theory answers</li>
+                  <li>✔ Track academic progress through the parent portal</li>
                 </ul>
               </div>
             </div>
@@ -403,7 +472,7 @@ export default function LandingPage() {
           <div className="testimonials-grid">
             <div className="testimonial-card">
               <div className="avatar"></div>
-              <p>"JUST CBT AI saved our school over ₦200,000 in printing costs for one term alone, and completely stopped cheating in our SSS3 exams."</p>
+              <p>"JustCBT saved our school over ₦200,000 in printing costs for one term alone, and completely stopped cheating in our SSS3 exams."</p>
               <cite>— Mr. Adebayo, Principal, Lagos</cite>
             </div>
             <div className="testimonial-card">
@@ -421,7 +490,7 @@ export default function LandingPage() {
       </section>
 
       {/* ============ FAQ ============ */}
-      <section className="section faq-section">
+      <section className="section faq-section" id="faq">
         <div className="container">
           <div className="section-header text-center">
             <h2>Frequently Asked Questions</h2>
@@ -439,7 +508,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ============ CONTACT (Real Form) ============ */}
+      {/* ============ CONTACT ============ */}
       <section className="section contact-section" id="contact">
         <div className="container split-layout reverse">
           <div className="split-image">
@@ -478,7 +547,7 @@ export default function LandingPage() {
               </div>
             )}
             <form onSubmit={handleContactSubmit}>
-              <input type="hidden" name="_subject" value="New Inquiry from JUST CBT AI Landing Page" />
+              <input type="hidden" name="_subject" value="New Inquiry from JustCBT Landing Page" />
               <input type="text" name="name" placeholder="Full Name" aria-label="Your name" required />
               <input type="email" name="email" placeholder="Email Address" aria-label="Your email address" required />
               <select name="institution" aria-label="Institution type">
@@ -504,7 +573,10 @@ export default function LandingPage() {
         <div className="container">
           <div className="footer-grid">
             <div>
-              <h3>JUST CBT AI</h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                <img src="/logo.png" alt="JustCBT Logo" style={{ width: '30px', height: '30px', objectFit: 'contain' }} />
+                <h3 style={{ margin: 0 }}>JustCBT</h3>
+              </div>
               <p>Secure, AI-driven exams for Secondary Schools.</p>
             </div>
             <div>
@@ -517,9 +589,9 @@ export default function LandingPage() {
               <h4>Support</h4>
               <a href="#contact" onClick={(e) => handleSmoothScroll(e, 'contact')}>Contact</a>
               <a href="#faq" onClick={(e) => handleSmoothScroll(e, 'faq')}>FAQ</a>
-              <a href="#" target="_blank" rel="noopener noreferrer">Terms of Service</a>
-              <a href="#" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-              <a href="#" target="_blank" rel="noopener noreferrer">Compliance</a>
+              <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+              <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+              <a href="/compliance" target="_blank" rel="noopener noreferrer">Compliance</a>
             </div>
             <div>
               <h4>Connect</h4>
@@ -528,7 +600,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="footer-bottom">
-            © 2026 JUST CBT AI – Built for Nigerian academic integrity. All rights reserved.
+            © 2026 JustCBT – Built for Nigerian academic integrity. All rights reserved.
           </div>
         </div>
       </footer>

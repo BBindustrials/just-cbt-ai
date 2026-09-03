@@ -245,7 +245,7 @@ export const ParentDashboard = () => {
     const styles = `
       <style>
         .report-card-wrapper {
-          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important;
+          font-family: 'Time new romans, Times, serif' !important;
           background: white !important;
           border-radius: 16px !important;
           box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1) !important;
@@ -584,7 +584,7 @@ export const ParentDashboard = () => {
           </div>
 
           <div class="footer">
-            This is a system-generated report card from JUST CBT AI. Valid without signature.
+            This is a system-generated report card from JustCBT. Valid without signature.
           </div>
         </div>
       </div>
@@ -1048,9 +1048,8 @@ export const ParentDashboard = () => {
               <button className="modal-close" onClick={() => setShowReportCardModal(false)}>✕</button>
             </div>
             <div className="modal-body report-card-preview">
-              <div 
-                type="text/html"
-                dangerouslySetInnerHTML={{ __html: buildReportCardHTML(fullResult, selectedChild, schoolSettings) }} 
+              <div
+                dangerouslySetInnerHTML={{ __html: buildReportCardHTML(fullResult, selectedChild, schoolSettings) }}
               />
             </div>
             <div className="modal-footer">

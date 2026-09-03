@@ -1,0 +1,318 @@
+/* ============================================
+   BOOK DEMO PAGE - PREMIUM STYLES
+   ============================================ */
+
+/* ---------- BASE ---------- */
+.demo-page {
+  min-height: 100vh;
+  width: 100%;
+  background: 
+    radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.12), transparent 35%),
+    radial-gradient(circle at 88% 8%, rgba(2, 132, 199, 0.10), transparent 35%),
+    linear-gradient(135deg, #f8fcff 0%, #e0f2fe 50%, #ffffff 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  font-family: "Times New Roman", Times, serif;
+  position: relative;
+}
+
+/* ---------- BACK BUTTON (Top Left Header) ---------- */
+.back-button {
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(2, 132, 199, 0.2);
+  color: #0369a1;
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-family: "Times New Roman", Times, serif;
+  padding: 10px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.10);
+}
+
+.back-button:hover {
+  background: #e0f2fe;
+  transform: translateX(-3px);
+  border-color: #0284c7;
+  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.16);
+}
+
+/* ---------- CONTAINER ---------- */
+.demo-container {
+  width: 100%;
+  max-width: 700px;
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.10), 0 8px 24px rgba(2, 132, 199, 0.06);
+  padding: 40px 44px;
+  position: relative;
+  margin-top: 60px; /* Space for the fixed back button */
+}
+
+/* ---------- TOP BAR (Logo) ---------- */
+.demo-top-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 32px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(14, 165, 233, 0.15);
+}
+
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.brand-logo img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 12px;
+  padding: 4px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.15);
+  border: 1px solid rgba(14, 165, 233, 0.15);
+}
+
+.brand-logo span {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #075985;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- HEADER ---------- */
+.demo-header {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.demo-header h1 {
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: #082f49;
+  margin-bottom: 12px;
+  letter-spacing: -0.02em;
+}
+
+.demo-header p {
+  color: #000000;
+  font-size: 1rem;
+  line-height: 1.6;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+/* ---------- STATUS MESSAGES ---------- */
+.status-message {
+  padding: 14px 18px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.status-message.error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+/* ---------- FORM SECTIONS ---------- */
+.form-section {
+  margin-bottom: 30px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid rgba(14, 165, 233, 0.12);
+}
+
+.form-section:last-of-type {
+  border-bottom: none;
+}
+
+.form-section h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #075985;
+  margin-bottom: 18px;
+}
+
+.form-section .optional {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #6b7a8f;
+  margin-left: 4px;
+}
+
+.section-description {
+  color: #000000;
+  font-size: 0.95rem;
+  margin-top: -10px;
+  margin-bottom: 16px;
+}
+
+/* ---------- FORM INPUTS ---------- */
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.form-group {
+  margin-bottom: 18px;
+}
+
+.form-group.half {
+  margin-bottom: 0;
+}
+
+.form-group label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1a2332;
+  margin-bottom: 7px;
+}
+
+.form-group .required {
+  color: #dc2626;
+}
+
+.form-group input,
+.form-group select {
+  width: 100%;
+  padding: 14px 16px;
+  border: 1.5px solid rgba(14, 165, 233, 0.2);
+  border-radius: 12px;
+  font-size: 1rem;
+  font-family: "Times New Roman", Times, serif;
+  color: #000000;
+  background: #f8fcff;
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+.form-group input::placeholder {
+  color: #94a3b8;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  border-color: #0284c7;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.10);
+}
+
+.form-group small {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+/* ---------- BUTTONS ---------- */
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(14, 165, 233, 0.12);
+}
+
+.btn-cancel {
+  background: #ffffff;
+  border: 1.5px solid rgba(14, 165, 233, 0.25);
+  color: #475569;
+  padding: 13px 28px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-family: "Times New Roman", Times, serif;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-cancel:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.btn-submit {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #ffffff;
+  border: none;
+  padding: 13px 28px;
+  border-radius: 14px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  font-family: "Times New Roman", Times, serif;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.2);
+}
+
+.btn-submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(2, 132, 199, 0.3);
+}
+
+.btn-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- FOOTER NOTE ---------- */
+.form-footer-note {
+  margin-top: 20px;
+  text-align: center;
+  color: #475569;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 640px) {
+  .demo-container {
+    padding: 28px 22px;
+    margin-top: 80px; /* More space for the back button */
+  }
+
+  .brand-logo {
+    align-self: center;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .btn-cancel,
+  .btn-submit {
+    width: 100%;
+    text-align: center;
+  }
+
+  /* On mobile, make the back button float at the very top */
+  .back-button {
+    top: 16px;
+    left: 16px;
+    font-size: 0.85rem;
+  }
+}

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { supabase } from '../../services/supabase/supabaseClient';
 import './StudentLogin.css';
 
@@ -98,8 +98,17 @@ export const StudentLogin = () => {
     <div className="student-login-page">
       <div className="student-login-container">
         <div className="student-login-card">
+          
+          {/* Back Button */}
+          <Link to="/login" className="back-button" title="Go back">
+            ←
+          </Link>
+
           <div className="login-header">
-            <div className="login-logo">🎓</div>
+            {/* Added JustCBT Logo */}
+            <div className="login-logo-container">
+              <img src="/logo.png" alt="JustCBT Logo" />
+            </div>
             <h1>Student Login</h1>
             <p>Enter your email and password to access your exams</p>
           </div>
@@ -181,7 +190,7 @@ export const StudentLogin = () => {
               <span className="info-icon">ℹ️</span>
               This is a secure portal. Your activity is monitored and logged.
             </p>
-            <a href="/" className="back-link">← Back to Home</a>
+            <Link to="/" className="back-link">← Back to Home</Link>
           </div>
         </div>
       </div>

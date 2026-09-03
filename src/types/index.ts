@@ -1,5 +1,5 @@
 // ============================================
-// CORE TYPES - JUST CBT AI
+// CORE TYPES - JustCBT
 // ============================================
 
 export interface User {

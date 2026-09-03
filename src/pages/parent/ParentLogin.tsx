@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../services/supabase/supabaseClient';
 import './ParentLogin.css';
 
@@ -30,7 +30,7 @@ export const ParentLogin = () => {
       class_id: string | null;
       student_type: string;
       is_active: boolean;
-    } | null; // The join can return null if RLS blocks it or no match
+    } | null;
   }
 
   interface ChildData {
@@ -107,7 +107,7 @@ export const ParentLogin = () => {
     }
   };
 
-  // Helper: Clean phone number (remove all non-digit characters)
+  // Helper: Clean phone number
   const cleanPhoneNumber = (phone: string): string => {
     if (!phone) return '';
     return phone.replace(/\D/g, '');
@@ -118,7 +118,6 @@ export const ParentLogin = () => {
     setLoading(true);
     setMessage(null);
 
-    // Validate inputs
     const cleanPhone = cleanPhoneNumber(phone);
     if (cleanPhone.length < 10) {
       setMessage({ type: 'error', text: 'Please enter a valid phone number (minimum 10 digits)' });
@@ -134,13 +133,10 @@ export const ParentLogin = () => {
 
     const cleanAccessCode = accessCode.toUpperCase().trim();
     
-    console.log('🔍 Attempting login with:', { 
-      phone: cleanPhone, 
-      accessCode: cleanAccessCode 
-    });
+    console.log('🔍 Attempting login with:', { phone: cleanPhone, accessCode: cleanAccessCode });
 
     try {
-      // Step 1: Find the parent by phone and access code
+      // Step 1: Find the parent
       const { data: parent, error: parentError } = await supabase
         .from('parents')
         .select('*')
@@ -157,17 +153,14 @@ export const ParentLogin = () => {
       }
 
       if (!parent) {
-        setMessage({ 
-          type: 'error', 
-          text: 'Invalid phone number or access code. Please check and try again.' 
-        });
+        setMessage({ type: 'error', text: 'Invalid phone number or access code. Please check and try again.' });
         setLoading(false);
         return;
       }
 
       console.log('✅ Parent found:', parent);
 
-      // Step 2: Get linked students separately
+      // Step 2: Get linked students
       const { data: studentLinks, error: linksError } = await supabase
         .from('student_parents')
         .select(`
@@ -196,20 +189,16 @@ export const ParentLogin = () => {
       console.log('📚 Student links found:', studentLinks);
 
       if (!studentLinks || studentLinks.length === 0) {
-        setMessage({ 
-          type: 'error', 
-          text: 'No children linked to this account. Please contact the school to link your children.' 
-        });
+        setMessage({ type: 'error', text: 'No children linked to this account. Please contact the school to link your children.' });
         setLoading(false);
         return;
       }
 
-      // Step 3: Get class names for each student
+      // Step 3: Get class names
       const children: ChildData[] = [];
       for (const link of studentLinks) {
         const student = link.student;
         
-        // Check if student object exists and is active
         if (student && student.is_active !== false) {
           let className = 'N/A';
           
@@ -236,15 +225,10 @@ export const ParentLogin = () => {
       }
 
       if (children.length === 0) {
-        setMessage({ 
-          type: 'error', 
-          text: 'No active students linked to this account. Please contact the school.' 
-        });
+        setMessage({ type: 'error', text: 'No active students linked to this account. Please contact the school.' });
         setLoading(false);
         return;
       }
-
-      console.log('👨‍🎓 Active children:', children);
 
       // Step 4: Store session
       const sessionData = {
@@ -261,7 +245,7 @@ export const ParentLogin = () => {
       localStorage.setItem('parentSession', JSON.stringify(sessionData));
       console.log('💾 Session saved:', sessionData);
 
-      // Step 5: Redirect to parent dashboard
+      // Step 5: Redirect
       navigate('/parent/dashboard');
 
     } catch (error: any) {
@@ -289,26 +273,41 @@ export const ParentLogin = () => {
     <div className="parent-login-page">
       <div className="parent-login-container">
         <div className="parent-login-card">
-          {/* School Branding */}
+          
+          {/* Back Button */}
+          <Link to="/login" className="back-button" title="Go back">
+            ←
+          </Link>
+
+          {/* Branding */}
           <div className="login-branding">
-            {schoolSettings?.logo_url ? (
-              <img 
-                src={schoolSettings.logo_url} 
-                alt="School Logo" 
-                className="login-logo" 
-              />
-            ) : (
-              <div className="login-logo-placeholder">🏫</div>
-            )}
-            <h1>{schoolSettings?.school_name || institutionName}</h1>
-            {schoolSettings?.motto && (
-              <p className="login-motto">✨ {schoolSettings.motto}</p>
-            )}
+            
+            {/* JustCBT Main Logo */}
+            <div className="justcbt-logo-container">
+              <img src="/logo.png" alt="JustCBT Logo" />
+              <span>JustCBT</span>
+            </div>
+
+            <div className="school-logo-container">
+              {schoolSettings?.logo_url ? (
+                <img 
+                  src={schoolSettings.logo_url} 
+                  alt="School Logo" 
+                  className="login-logo" 
+                />
+              ) : (
+                <div className="login-logo-placeholder">🏫</div>
+              )}
+              <h1>{schoolSettings?.school_name || institutionName}</h1>
+              {schoolSettings?.motto && (
+                <p className="login-motto">✨ {schoolSettings.motto}</p>
+              )}
+            </div>
           </div>
 
           {/* Login Form */}
           <div className="login-header">
-            <h2>👪 Parent Portal</h2>
+            <h2>👨‍👩‍👧‍👦 Parent Portal</h2>
             <p>Log in to view your children's academic progress</p>
           </div>
 
@@ -380,7 +379,7 @@ export const ParentLogin = () => {
 
         {/* Footer */}
         <div className="login-footer-bar">
-          <p>Powered by <a href="https://justcbt.com" target="_blank" rel="noopener noreferrer">JUST CBT AI</a></p>
+          <p>Powered by <a href="https://justcbt.com" target="_blank" rel="noopener noreferrer">JustCBT</a></p>
         </div>
       </div>
     </div>

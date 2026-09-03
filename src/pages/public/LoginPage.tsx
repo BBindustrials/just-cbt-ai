@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../services/supabase/supabaseClient';
@@ -228,13 +229,28 @@ const LoginPage: React.FC = () => {
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-card role-selection">
-            {/* Header */}
+            {/* Header with Logo */}
             <div className="auth-header">
-              <h1>JUST CBT AI</h1>
+              <div className="login-logo-container">
+                <img src="/logo.png" alt="JustCBT Logo" />
+              </div>
+              <h1>JustCBT</h1>
               <p>Choose your login type</p>
             </div>
 
             <div className="role-options">
+              <button
+                className="role-option"
+                onClick={() => handleUserTypeSelect('staff')}
+              >
+                <div className="role-icon">👩‍🏫</div>
+                <div className="role-info">
+                  <h3>Admin / Staff</h3>
+                  <p>Login with your email and password</p>
+                </div>
+                <span className="role-arrow">→</span>
+              </button>
+
               <button
                 className="role-option"
                 onClick={() => handleUserTypeSelect('student')}
@@ -251,22 +267,10 @@ const LoginPage: React.FC = () => {
                 className="role-option"
                 onClick={() => handleUserTypeSelect('parent')}
               >
-                <div className="role-icon">👪</div>
+                <div className="role-icon">👨‍👩‍👧‍👦</div>
                 <div className="role-info">
-                  <h3>Parent / Guardian</h3>
+                  <h3>Parent</h3>
                   <p>Login with your Phone Number and Access Code</p>
-                </div>
-                <span className="role-arrow">→</span>
-              </button>
-
-              <button
-                className="role-option"
-                onClick={() => handleUserTypeSelect('staff')}
-              >
-                <div className="role-icon">👩‍🏫</div>
-                <div className="role-info">
-                  <h3>Staff / Admin</h3>
-                  <p>Login with your email and password</p>
                 </div>
                 <span className="role-arrow">→</span>
               </button>
@@ -293,7 +297,10 @@ const LoginPage: React.FC = () => {
             <button className="back-button" onClick={goBack} title="Go back">
               ←
             </button>
-            <h1>Staff / Admin Login</h1>
+            <div className="login-logo-container">
+              <img src="/logo.png" alt="JustCBT Logo" />
+            </div>
+            <h1>Admin / Staff Login</h1>
             <p>Sign in with your email and password</p>
           </div>
 

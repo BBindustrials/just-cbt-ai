@@ -1,0 +1,219 @@
+/* ============================================
+   LEGAL PAGES - PREMIUM STYLES
+   ============================================ */
+
+.legal-page {
+  min-height: 100vh;
+  width: 100%;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.15), transparent 35%),
+    radial-gradient(circle at 85% 80%, rgba(2, 132, 199, 0.10), transparent 35%),
+    linear-gradient(135deg, #f0f9ff 0%, #ffffff 50%, #f0f9ff 100%);
+  padding: 80px 20px 60px; /* Added top padding to ensure button does not overlap */
+  font-family: "Times New Roman", Times, serif;
+  position: relative;
+}
+
+.legal-container {
+  max-width: 800px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 50px 60px;
+  box-shadow: 0 20px 60px rgba(2, 132, 199, 0.10), 0 8px 24px rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(14, 165, 233, 0.08);
+}
+
+/* ---------- BACK BUTTON (Absolute Top Left) ---------- */
+.back-button {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  color: #0369a1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: "Times New Roman", Times, serif;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.10);
+}
+
+.back-button:hover {
+  background: #e0f2fe;
+  transform: translateX(-3px);
+  border-color: #0284c7;
+}
+
+/* ---------- CENTERED BRAND LOGO ---------- */
+.brand-logo-container {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 36px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(14, 165, 233, 0.12);
+}
+
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-logo img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 12px;
+  padding: 4px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.15);
+  border: 1px solid rgba(14, 165, 233, 0.15);
+}
+
+.brand-logo span {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: #075985;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- HEADER ---------- */
+.legal-container h1 {
+  font-size: 2.5rem;
+  font-weight: 900;
+  color: #082f49;
+  margin: 0 0 8px 0;
+  letter-spacing: -0.02em;
+}
+
+.last-updated {
+  color: #6b7a8f;
+  font-size: 0.9rem;
+  margin-bottom: 40px;
+}
+
+/* ---------- SECTIONS ---------- */
+.legal-container section {
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(14, 165, 233, 0.08);
+}
+
+.legal-container section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.legal-container h2 {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #075985;
+  margin-bottom: 12px;
+}
+
+.legal-container h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #082f49;
+  margin-top: 18px;
+  margin-bottom: 8px;
+}
+
+.legal-container p {
+  font-size: 1.02rem;
+  line-height: 1.7;
+  color: #000000;
+  margin-bottom: 14px;
+}
+
+.legal-container ul {
+  margin: 0 0 14px 20px;
+  padding: 0;
+}
+
+.legal-container ul li {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #000000;
+  margin-bottom: 6px;
+}
+
+.legal-container a {
+  color: #0284c7;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.legal-container a:hover {
+  color: #0369a1;
+  text-decoration: underline;
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 768px) {
+  .legal-page {
+    padding: 90px 14px 40px;
+  }
+
+  .legal-container {
+    padding: 30px 24px;
+    border-radius: 18px;
+  }
+
+  .brand-logo-container {
+    margin-bottom: 28px;
+  }
+
+  .legal-container h1 {
+    font-size: 2rem;
+  }
+
+  .legal-container h2 {
+    font-size: 1.2rem;
+  }
+
+  .legal-container h3 {
+    font-size: 1rem;
+  }
+
+  .legal-container p,
+  .legal-container ul li {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .legal-container {
+    padding: 24px 16px;
+  }
+
+  .legal-container h1 {
+    font-size: 1.7rem;
+  }
+
+  .back-button {
+    top: 12px;
+    left: 12px;
+    font-size: 0.75rem;
+    padding: 6px 12px;
+  }
+
+  .brand-logo img {
+    width: 34px;
+    height: 34px;
+  }
+
+  .brand-logo span {
+    font-size: 1rem;
+  }
+}

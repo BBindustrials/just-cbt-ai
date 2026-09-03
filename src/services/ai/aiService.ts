@@ -472,7 +472,7 @@ class AIService {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.apiKey}`,
           'HTTP-Referer': window.location.origin,
-          'X-Title': 'JUST CBT AI',
+          'X-Title': 'JustCBT',
         },
         body: JSON.stringify({
           model,

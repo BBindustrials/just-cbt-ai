@@ -1,5 +1,5 @@
 /* ============================================
-   STUDENT LOGIN PAGE
+   STUDENT LOGIN PAGE - PREMIUM EDITION
    ============================================ */
 
 .student-login-page {
@@ -7,7 +7,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #bae6fd 100%);
+  background:
+    radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.20), transparent 35%),
+    radial-gradient(circle at 85% 80%, rgba(2, 132, 199, 0.15), transparent 35%),
+    linear-gradient(135deg, #e0f2fe 0%, #ffffff 50%, #e0f2fe 100%);
   padding: 20px;
   font-family: "Times New Roman", Times, serif;
 }
@@ -35,55 +38,74 @@
 
 .student-login-card {
   background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  border-radius: 20px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 28px;
   padding: 40px 36px;
-  box-shadow: 0 20px 60px rgba(2, 132, 199, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 25px 70px rgba(2, 132, 199, 0.18),
+    0 10px 30px rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   transition: all 0.3s ease;
+  position: relative;
 }
 
 .student-login-card:hover {
-  box-shadow: 0 30px 80px rgba(2, 132, 199, 0.2);
+  box-shadow: 0 35px 90px rgba(2, 132, 199, 0.22);
   transform: translateY(-2px);
 }
 
+/* Back Button */
+.back-button {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: #475569;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: all 0.2s ease;
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  font-weight: 700;
+  text-decoration: none;
+  z-index: 10;
+}
+
+.back-button:hover {
+  color: #0284c7;
+  transform: scale(1.1);
+}
+
 /* ============================================
-   HEADER
+   LOGO & HEADER
    ============================================ */
+
+.login-logo-container {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.login-logo-container img {
+  width: 70px;
+  height: 70px;
+  object-fit: contain;
+  border-radius: 18px;
+  padding: 6px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(2, 132, 199, 0.18);
+  border: 1px solid rgba(14, 165, 233, 0.2);
+}
 
 .login-header {
   text-align: center;
   margin-bottom: 32px;
 }
 
-.login-logo {
-  font-size: 48px;
-  display: inline-block;
-  background: linear-gradient(135deg, #0284c7, #38bdf8);
-  width: 80px;
-  height: 80px;
-  line-height: 80px;
-  border-radius: 50%;
-  margin-bottom: 16px;
-  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.25);
-  animation: pulse 3s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 8px 24px rgba(2, 132, 199, 0.25);
-  }
-  50% {
-    transform: scale(1.05);
-    box-shadow: 0 12px 36px rgba(2, 132, 199, 0.35);
-  }
-}
-
 .login-header h1 {
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 900;
   color: #082f49;
   margin: 0 0 8px 0;
   letter-spacing: -0.5px;
@@ -91,7 +113,7 @@
 
 .login-header p {
   font-size: 15px;
-  color: #475569;
+  color: #000000;
   margin: 0;
   line-height: 1.5;
 }
@@ -155,21 +177,21 @@
 .form-group label {
   display: block;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: #1a2332;
   margin-bottom: 6px;
 }
 
 .form-group input {
   width: 100%;
-  padding: 12px 16px;
-  border: 2px solid #e5e7eb;
-  border-radius: 10px;
+  padding: 14px 16px;
+  border: 1.5px solid rgba(14, 165, 233, 0.2);
+  border-radius: 12px;
   font-size: 15px;
   transition: all 0.25s ease;
-  background: #f8fafc;
+  background: #f8fcff;
   font-family: "Times New Roman", Times, serif;
-  color: #1a2332;
+  color: #000000;
 }
 
 .form-group input:focus {
@@ -191,7 +213,7 @@
 .form-hint {
   display: block;
   font-size: 12px;
-  color: #6b7a8f;
+  color: #000000;
   margin-top: 4px;
 }
 
@@ -237,9 +259,9 @@
   background: linear-gradient(135deg, #0284c7, #38bdf8);
   color: #ffffff;
   border: none;
-  border-radius: 10px;
+  border-radius: 14px;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
   transition: all 0.25s ease;
   font-family: "Times New Roman", Times, serif;
@@ -248,11 +270,12 @@
   justify-content: center;
   gap: 10px;
   margin-top: 8px;
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.2);
 }
 
 .btn-login:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.3);
+  box-shadow: 0 14px 32px rgba(2, 132, 199, 0.3);
 }
 
 .btn-login:active:not(:disabled) {
@@ -293,13 +316,13 @@
 .login-footer {
   margin-top: 28px;
   padding-top: 20px;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid rgba(14, 165, 233, 0.15);
   text-align: center;
 }
 
 .login-footer p {
   font-size: 13px;
-  color: #6b7a8f;
+  color: #000000;
   margin: 0 0 12px 0;
   display: flex;
   align-items: center;
@@ -315,7 +338,7 @@
   color: #0284c7;
   text-decoration: none;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   transition: all 0.2s ease;
   display: inline-flex;
   align-items: center;
@@ -340,13 +363,6 @@
     font-size: 24px;
   }
 
-  .login-logo {
-    width: 64px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 36px;
-  }
-
   .btn-login {
     font-size: 15px;
     padding: 12px 20px;
@@ -360,7 +376,7 @@
 
   .student-login-card {
     padding: 24px 16px;
-    border-radius: 16px;
+    border-radius: 20px;
   }
 
   .login-header h1 {
@@ -371,21 +387,24 @@
     font-size: 13px;
   }
 
-  .login-logo {
+  .login-logo-container img {
     width: 56px;
     height: 56px;
-    line-height: 56px;
-    font-size: 32px;
+  }
+
+  .back-button {
+    left: 12px;
+    top: 12px;
   }
 
   .form-group input {
-    padding: 10px 14px;
+    padding: 12px 14px;
     font-size: 14px;
   }
 
   .btn-login {
     font-size: 14px;
-    padding: 10px 16px;
+    padding: 12px 16px;
   }
 
   .alert {
@@ -419,7 +438,8 @@
   }
 
   .btn-login,
-  .pin-toggle {
+  .pin-toggle,
+  .back-button {
     display: none !important;
   }
 

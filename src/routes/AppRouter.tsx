@@ -25,6 +25,11 @@ import { CompileResults } from '../pages/institution-admin/CompileResults'; // N
 import { CreateInstitutionFormPage } from '../pages/platform-admin/forms/CreateInstitutionFormPage';
 import { InstitutionFormPage } from '../pages/institution-admin/forms/InstitutionFormPage';
 import { QuestionBankFormPage } from '../pages/teacher/QuestionBankFormPage';
+import TermsOfService from '../pages/public/TermsOfService';
+import PrivacyPolicy from '../pages/public/PrivacyPolicy';
+import Compliance from '../pages/public/Compliance';
+import BookDemo from '../pages/public/BookDemo';
+import DemoSuccess from '../pages/public/DemoSuccess';
 
 // Placeholder components for future phases
 const LecturerDashboard = () => <div>Lecturer Dashboard</div>;
@@ -34,7 +39,7 @@ const ProtectedRoute: React.FC<{
   children: React.ReactNode;
   allowedRoles?: string[];
 }> = ({ children, allowedRoles }) => {
-  const { user, loading, userRole, userProfile } = useAuth();
+  const { user, loading, userRole } = useAuth();
   
   if (loading) {
     return (
@@ -213,6 +218,11 @@ export const AppRouter = () => {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+          <Route path="/terms-of-service" element={<TermsOfService />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/compliance" element={<Compliance />} />
+          <Route path="/book-demo" element={<BookDemo />} />
+          <Route path="/demo-success" element={<DemoSuccess />} />
           
           {/* ============ PARENT ROUTES ============ */}
           <Route path="/parent/login" element={<ParentLogin />} />

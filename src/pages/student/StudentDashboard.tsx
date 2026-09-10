@@ -809,7 +809,7 @@ export const StudentDashboard = () => {
               <h3>Prepare for your forthcoming exams with BB EDTECH AI</h3>
               <p>AI-powered learning assistant to help you master any subject.</p>
               <a 
-                href="https://bbedtech.com" 
+                href="https://https://bbedtech.vercel.app/" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="promo-link"
@@ -827,7 +827,7 @@ export const StudentDashboard = () => {
             <div className="empty-state">
               <div className="empty-icon">🎉</div>
               <p>No pending exams. Check back later!</p>
-              <p className="empty-sub">Meanwhile, prepare with <a href="https://bbedtech.com" target="_blank" rel="noopener noreferrer">BB EDTECH AI</a></p>
+              <p className="empty-sub">Meanwhile, prepare with <a href="https://https://bbedtech.vercel.app/" target="_blank" rel="noopener noreferrer">BB EDTECH AI</a></p>
             </div>
           ) : (
             <div className="exams-grid">
@@ -946,7 +946,7 @@ export const StudentDashboard = () => {
 
         {/* Footer */}
         <div className="footer-promo">
-          <p>💡 Prepare for your next exam with <a href="https://bbedtech.com" target="_blank" rel="noopener noreferrer">BB EDTECH AI</a> - Your AI-powered learning companion.</p>
+          <p>💡 Prepare for your next exam with <a href="https://https://bbedtech.vercel.app/" target="_blank" rel="noopener noreferrer">BB EDTECH AI</a> - Your AI-powered learning companion.</p>
         </div>
       </div>
     </div>

@@ -1183,3 +1183,257 @@
   background: rgba(255, 255, 255, 0.3);
 }
 
+/* ============================================
+   AI CREDITS TAB - PREMIUM STYLING
+   ============================================ */
+
+/* ---------- SUBSCRIPTIONS/CREDITS SECTION HEADER ---------- */
+.dashboard-section .section-header-actions .section-title span {
+  margin-right: 6px;
+}
+
+/* The "+ Manually Add Credits" button */
+.dashboard-section .section-header-actions .btn-primary[style*="linear-gradient"] {
+  background: linear-gradient(135deg, #7c3aed, #8b5cf6) !important;
+  color: #ffffff !important;
+  padding: 12px 22px !important;
+  border-radius: 12px !important;
+  font-weight: 800 !important;
+  font-size: 0.95rem !important;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.25) !important;
+  transition: all 0.3s ease !important;
+  border: none !important;
+  font-family: "Times New Roman", Times, serif !important;
+}
+
+.dashboard-section .section-header-actions .btn-primary[style*="linear-gradient"]:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 12px 28px rgba(124, 58, 237, 0.35) !important;
+}
+
+/* ---------- FILTER BAR ---------- */
+.dashboard-section .filter-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1px solid rgba(14, 165, 233, 0.12);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+
+.dashboard-section .filter-bar .filter-select {
+  padding: 11px 16px !important;
+  border: 1.5px solid rgba(14, 165, 233, 0.2) !important;
+  border-radius: 10px !important;
+  font-size: 0.95rem !important;
+  font-family: "Times New Roman", Times, serif !important;
+  color: #1a2332 !important;
+  background: #ffffff !important;
+  min-width: 220px !important;
+  outline: none !important;
+  transition: all 0.25s ease !important;
+  cursor: pointer !important;
+}
+
+.dashboard-section .filter-bar .filter-select:focus {
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.10) !important;
+}
+
+.dashboard-section .filter-bar .btn-secondary {
+  background: #ffffff !important;
+  color: #0369a1 !important;
+  border: 1.5px solid rgba(2, 132, 199, 0.25) !important;
+  padding: 11px 22px !important;
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  font-size: 0.92rem !important;
+  font-family: "Times New Roman", Times, serif !important;
+  cursor: pointer !important;
+  transition: all 0.25s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.dashboard-section .filter-bar .btn-secondary:hover:not(:disabled) {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.12) !important;
+}
+
+.dashboard-section .filter-bar .btn-secondary:disabled {
+  opacity: 0.6 !important;
+  cursor: not-allowed !important;
+}
+
+/* ---------- CREDIT TABLE ---------- */
+.institutions-table-container .institutions-table td .limit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  font-family: "Times New Roman", Times, serif;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+/* Balance Badge (Gold/Amber) */
+.institutions-table-container .institutions-table td .limit-badge:has(> :contains("🪙")),
+.institutions-table-container .institutions-table td .limit-badge:first-of-type {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #92400e;
+  border: 1px solid rgba(146, 64, 14, 0.15);
+  box-shadow: 0 4px 10px rgba(245, 158, 11, 0.12);
+}
+
+/* Lifetime Used Badge (Blue) */
+.institutions-table-container .institutions-table td .limit-badge:last-of-type {
+  background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.15);
+  box-shadow: 0 4px 10px rgba(2, 132, 199, 0.10);
+}
+
+.institutions-table-container .institutions-table td .limit-badge:hover {
+  transform: translateY(-2px);
+}
+
+/* ---------- ACTION BUTTONS (+ / Credit Add) ---------- */
+.institutions-table-container .institutions-table td .action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1.5px solid rgba(2, 132, 199, 0.2);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  font-family: "Times New Roman", Times, serif;
+}
+
+.institutions-table-container .institutions-table td .action-btn:hover {
+  background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+  color: #ffffff;
+  border-color: transparent;
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.25);
+}
+
+/* ---------- EMPTY STATE ---------- */
+.dashboard-section .empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px dashed rgba(14, 165, 233, 0.25);
+}
+
+.dashboard-section .empty-state .empty-state-icon {
+  font-size: 3.5rem;
+  margin-bottom: 12px;
+}
+
+.dashboard-section .empty-state p {
+  color: #000000;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+/* ---------- MANUAL CREDIT MODAL (Form Modal Content) ---------- */
+.modal-content .form-group label {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #1a2332;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.modal-content .form-group select,
+.modal-content .form-group input[type="number"] {
+  width: 100%;
+  padding: 13px 16px;
+  border: 1.5px solid rgba(14, 165, 233, 0.22);
+  border-radius: 12px;
+  font-size: 1rem;
+  font-family: "Times New Roman", Times, serif;
+  color: #000000;
+  background: #f8fcff;
+  transition: all 0.25s ease;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.modal-content .form-group select:focus,
+.modal-content .form-group input[type="number"]:focus {
+  border-color: #7c3aed;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.10);
+}
+
+.modal-content .form-group .form-hint {
+  display: block;
+  font-size: 0.85rem;
+  color: #6b7a8f;
+  margin-top: 6px;
+  font-style: italic;
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 768px) {
+  .dashboard-section .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px;
+  }
+
+  .dashboard-section .filter-bar .filter-select {
+    min-width: 100% !important;
+  }
+
+  .dashboard-section .filter-bar .btn-secondary {
+    justify-content: center;
+  }
+
+  .institutions-table-container .institutions-table td .limit-badge {
+    font-size: 0.8rem;
+    padding: 4px 10px;
+  }
+
+  .institutions-table-container .institutions-table td .action-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboard-section .section-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dashboard-section .section-header-actions .btn-primary[style*="linear-gradient"] {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .institutions-table-container .institutions-table th,
+  .institutions-table-container .institutions-table td {
+    padding: 10px 8px;
+    font-size: 0.85rem;
+  }
+}

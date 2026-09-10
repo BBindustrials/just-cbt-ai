@@ -1121,14 +1121,16 @@ export const InstitutionAdminDashboard = () => {
   }, [institutionId]);
 
   const loadCredits = useCallback(async () => {
-    if (!user?.id) return;
+    if (!institutionId) return;
     try {
       const { data, error } = await supabase
         .from('credits')
         .select('*')
-        .eq('user_id', user.id)
-        .single();
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+  
       if (error && error.code !== 'PGRST116') throw error;
+  
       if (data) {
         setCreditBalance({
           balance: data.balance || 0,
@@ -1136,30 +1138,27 @@ export const InstitutionAdminDashboard = () => {
           lifetime_used: data.lifetime_used || 0,
         });
       } else {
-        const { data: newData, error: createError } = await supabase
-          .from('credits')
-          .insert({ user_id: user.id, balance: 10, lifetime_earned: 10, lifetime_used: 0 })
-          .select()
-          .single();
-        if (!createError && newData) {
-          setCreditBalance({
-            balance: newData.balance || 0,
-            lifetime_earned: newData.lifetime_earned || 0,
-            lifetime_used: newData.lifetime_used || 0,
-          });
-        }
+        // No credits row yet — show zeroes until Platform Admin grants some
+        setCreditBalance({
+          balance: 0,
+          lifetime_earned: 0,
+          lifetime_used: 0,
+        });
       }
+  
       const { data: txData } = await supabase
         .from('credit_transactions')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('institution_id', institutionId)
         .order('created_at', { ascending: false })
         .limit(20);
+  
       setCreditTransactions(txData || []);
     } catch (error) {
       console.error('Error loading credits:', error);
     }
-  }, [user?.id]);
+  }, [institutionId]);
+
 
   // ============================================
   // LOAD STATS
@@ -1251,8 +1250,8 @@ export const InstitutionAdminDashboard = () => {
         const { data: creditData } = await supabase
           .from('credits')
           .select('balance')
-          .eq('user_id', user.id)
-          .single();
+          .eq('institution_id', institutionId)
+          .maybeSingle();
         balance = creditData?.balance || 0;
       }
   
@@ -1274,7 +1273,7 @@ export const InstitutionAdminDashboard = () => {
     } catch (error) {
       console.error('Error loading stats:', error);
     }
-  }, [institutionId, user?.id]);
+  }, [institutionId]);
   
   // ============================================
   // EFFECTS

@@ -31,12 +31,23 @@ interface Question {
   created_by?: string;
 }
 
+// ============================================
+// CREDIT COST CONSTANTS
+// ============================================
+const MAX_QUESTIONS_PER_GENERATION = 15;
+const CREDIT_COST_TIER_1 = 1; // 0-10 questions
+const CREDIT_COST_TIER_2 = 2; // 11-15 questions
+
+const getCreditCost = (numQuestions: number): number => {
+  if (numQuestions <= 10) return CREDIT_COST_TIER_1;
+  return CREDIT_COST_TIER_2;
+};
+
 export const QuestionBankFormPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { type } = useParams<{ type: string }>();
   
-  // Determine question type from URL
   const questionType = type === 'theory' ? 'theory' : 'mcq';
   const isMCQ = questionType === 'mcq';
   
@@ -52,6 +63,11 @@ export const QuestionBankFormPage = () => {
   const [subjects, setSubjects] = useState<string[]>([]);
   const [message, setMessage] = useState<{ type: string; text: string } | null>(null);
   const [formLoading, setFormLoading] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+
+  // Credit state
+  const [creditBalance, setCreditBalance] = useState<number>(0);
+  const [loadingBalance, setLoadingBalance] = useState(false);
 
   // Generation states
   const [showGenerateModal, setShowGenerateModal] = useState(false);
@@ -106,6 +122,100 @@ export const QuestionBankFormPage = () => {
 
   const isUniversity = institutionType === 'university' || institutionType === 'polytechnic' || institutionType === 'college';
 
+  // ============================================
+  // LOAD CREDIT BALANCE (NOW BY INSTITUTION)
+  // ============================================
+  const loadCreditBalance = async () => {
+    if (!institutionId) return;
+    setLoadingBalance(true);
+    try {
+      const { data, error } = await supabase
+        .from('credits')
+        .select('balance')
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+
+      if (error && error.code !== 'PGRST116') throw error;
+      setCreditBalance(data?.balance || 0);
+    } catch (error) {
+      console.error('Error loading credit balance:', error);
+    } finally {
+      setLoadingBalance(false);
+    }
+  };
+
+  // Reload credits whenever institutionId changes
+  useEffect(() => {
+    if (institutionId) {
+      loadCreditBalance();
+    }
+  }, [institutionId]);
+
+  // ============================================
+  // DEDUCT CREDITS (NOW BY INSTITUTION)
+  // ============================================
+  const deductCredits = async (amount: number, description: string): Promise<boolean> => {
+    if (!institutionId || !user?.id) return false;
+  
+    try {
+      const { data: creditData, error: fetchError } = await supabase
+        .from('credits')
+        .select('balance, lifetime_used')
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+  
+      if (fetchError) throw fetchError;
+      if (!creditData) {
+        setMessage({ 
+          type: 'error', 
+          text: `❌ No credit record found for your institution. Please contact the Platform Admin.` 
+        });
+        return false;
+      }
+  
+      if (creditData.balance < amount) {
+        setMessage({ 
+          type: 'error', 
+          text: `❌ Insufficient credits. You need ${amount} credits. Institution balance: ${creditData.balance}` 
+        });
+        return false;
+      }
+  
+      const newBalance = creditData.balance - amount;
+      const newLifetimeUsed = (creditData.lifetime_used || 0) + amount;
+  
+      const { error: updateError } = await supabase
+        .from('credits')
+        .update({
+          balance: newBalance,
+          lifetime_used: newLifetimeUsed,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('institution_id', institutionId);
+  
+      if (updateError) throw updateError;
+  
+      // Log the transaction (institution_id + user_id for audit trail)
+      await supabase
+        .from('credit_transactions')
+        .insert({
+          institution_id: institutionId,
+          user_id: user.id,
+          amount: -amount,
+          balance_after: newBalance,
+          type: 'usage',
+          description,
+        });
+  
+      setCreditBalance(newBalance);
+      return true;
+    } catch (error) {
+      console.error('Error deducting credits:', error);
+      setMessage({ type: 'error', text: 'Failed to deduct credits. Please try again.' });
+      return false;
+    }
+  };
+
   // Load institution
   useEffect(() => {
     const loadInstitution = async () => {
@@ -151,7 +261,7 @@ export const QuestionBankFormPage = () => {
     loadInstitution();
   }, [user?.id]);
 
-  // Load questions - FIXED: Filter by institution_id AND created_by
+  // Load questions
   useEffect(() => {
     const loadQuestions = async () => {
       if (!institutionId || !user?.id) return;
@@ -160,7 +270,6 @@ export const QuestionBankFormPage = () => {
       try {
         const table = isMCQ ? 'mcq_questions' : 'theory_questions';
         
-        // ✅ FIXED: Use .eq('created_by', user.id) to only show the teacher's own questions
         const { data, error } = await supabase
           .from(table)
           .select('*')
@@ -171,8 +280,6 @@ export const QuestionBankFormPage = () => {
 
         if (error) throw error;
 
-        console.log(`📚 Loaded ${data?.length || 0} questions for user ${user.id}`);
-
         const mapped = (data || []).map((q: any) => ({
           ...q,
           question_type: isMCQ ? 'MCQ' : 'Theory',
@@ -181,7 +288,6 @@ export const QuestionBankFormPage = () => {
         setQuestions(mapped);
         setFilteredQuestions(mapped);
 
-        // Extract unique subjects
         const uniqueSubjects = [...new Set(mapped.map((q: any) => q.subject || '').filter(Boolean))];
         setSubjects(uniqueSubjects);
 
@@ -229,28 +335,20 @@ export const QuestionBankFormPage = () => {
     setTimeout(() => setMessage(null), 5000);
   };
 
-  /**
-   * Robust JSON parser that handles all edge cases
-   */
   const cleanAndParseJSON = (content: string): any[] => {
     if (!content || typeof content !== 'string') {
       throw new Error('Invalid content: content is empty or not a string');
     }
 
-    console.log('📝 Attempting to parse JSON...');
-    
-    // Step 1: Remove markdown code blocks
     let cleaned = content
       .replace(/```json\s*/gi, '')
       .replace(/```\s*/g, '')
       .trim();
     
-    // Step 2: Try to find JSON array or object
     let jsonStr = '';
     let startPos = -1;
     let endPos = -1;
     
-    // Try to find array first
     const arrayStart = cleaned.indexOf('[');
     const arrayEnd = cleaned.lastIndexOf(']');
     
@@ -258,94 +356,50 @@ export const QuestionBankFormPage = () => {
       startPos = arrayStart;
       endPos = arrayEnd + 1;
       jsonStr = cleaned.substring(startPos, endPos);
-      console.log('📦 Found array wrapper');
     } else {
-      // Try to find object
       const objStart = cleaned.indexOf('{');
       const objEnd = cleaned.lastIndexOf('}');
       if (objStart !== -1 && objEnd !== -1 && objEnd > objStart) {
         startPos = objStart;
         endPos = objEnd + 1;
         jsonStr = cleaned.substring(startPos, endPos);
-        console.log('📦 Found object wrapper');
-        // Wrap object in array
         jsonStr = `[${jsonStr}]`;
       } else {
         throw new Error('No JSON array or object found in response');
       }
     }
 
-    // Step 3: Remove trailing commas
-    jsonStr = jsonStr
-      .replace(/,\s*}/g, '}')
-      .replace(/,\s*\]/g, ']');
-
-    // Step 4: Fix unquoted property names
+    jsonStr = jsonStr.replace(/,\s*}/g, '}').replace(/,\s*\]/g, ']');
     jsonStr = jsonStr.replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":');
-
-    // Step 5: Fix single quotes to double quotes
     jsonStr = jsonStr.replace(/:\s*'([^']*)'/g, ':"$1"');
-
-    // Step 6: Fix missing commas between array elements
     jsonStr = jsonStr.replace(/\}\s*\{/g, '}, {');
-
-    // Step 7: Fix concatenated strings
     jsonStr = jsonStr.replace(/"\s*\n\s*"/g, '');
-
-    // Step 8: Fix missing quotes around string values
-    jsonStr = jsonStr.replace(/:\s*([^",\[\]\{\}\s]+)\s*(,|\}|])/g, ':"$1"$2');
-
-    // Step 9: Clean up multiple spaces
     jsonStr = jsonStr.replace(/\s+/g, ' ');
 
-    // Step 10: Try to parse
     try {
-      const parsed = JSON.parse(jsonStr);
-      console.log('✅ JSON parsed successfully');
-      return parsed;
+      return JSON.parse(jsonStr);
     } catch (e: any) {
-      console.warn('⚠️ First parse failed:', e.message);
-      
-      // More aggressive approach
-      let aggressive = jsonStr;
-      
-      aggressive = aggressive
-        .replace(/,\s*}/g, '}')
-        .replace(/,\s*\]/g, ']');
-      
+      let aggressive = jsonStr.replace(/,\s*}/g, '}').replace(/,\s*\]/g, ']');
       try {
-        const parsed = JSON.parse(aggressive);
-        console.log('✅ JSON parsed with aggressive cleaning');
-        return parsed;
+        return JSON.parse(aggressive);
       } catch (e2: any) {
-        console.warn('⚠️ Second parse failed:', e2.message);
-        
-        // Last resort: try to extract individual objects
-        try {
-          const objects = aggressive.match(/\{[^{}]*\}/g);
-          if (objects && objects.length > 0) {
-            const parsedObjects = objects.map(obj => {
-              try {
-                let cleanObj = obj
-                  .replace(/,\s*}/g, '}')
-                  .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
-                  .replace(/:\s*'([^']*)'/g, ':"$1"');
-                return JSON.parse(cleanObj);
-              } catch (e) {
-                return null;
-              }
-            }).filter(obj => obj !== null);
-            
-            if (parsedObjects.length > 0) {
-              console.log(`✅ Extracted ${parsedObjects.length} objects individually`);
-              return parsedObjects;
+        const objects = aggressive.match(/\{[^{}]*\}/g);
+        if (objects && objects.length > 0) {
+          const parsedObjects = objects.map(obj => {
+            try {
+              let cleanObj = obj
+                .replace(/,\s*}/g, '}')
+                .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
+                .replace(/:\s*'([^']*)'/g, ':"$1"');
+              return JSON.parse(cleanObj);
+            } catch (e) {
+              return null;
             }
-          }
-        } catch (e3) {
-          console.warn('⚠️ Object extraction failed:', e3);
+          }).filter(obj => obj !== null);
+          
+          if (parsedObjects.length > 0) return parsedObjects;
         }
-        
-        throw new Error(`Failed to parse JSON after multiple attempts. Content length: ${content.length}`);
+        throw new Error(`Failed to parse JSON after multiple attempts.`);
       }
     }
   };
@@ -353,6 +407,13 @@ export const QuestionBankFormPage = () => {
   const handleAIGenerate = async () => {
     if (!genConfig.topic || !genConfig.classLevel) {
       showMessage('error', 'Please enter topic and class/level');
+      return;
+    }
+
+    const creditCost = getCreditCost(genConfig.numberOfQuestions);
+
+    if (creditBalance < creditCost) {
+      showMessage('error', `❌ Insufficient credits. You need ${creditCost} credit(s) to generate ${genConfig.numberOfQuestions} questions. Your balance: ${creditBalance}`);
       return;
     }
     
@@ -381,11 +442,7 @@ export const QuestionBankFormPage = () => {
       let questionsData = [];
       try {
         questionsData = cleanAndParseJSON(result.content);
-        console.log('📊 Parsed questions:', questionsData.length);
       } catch (parseError: any) {
-        console.error('Failed to parse JSON:', parseError);
-        console.log('Raw content (first 500 chars):', result.content.substring(0, 500));
-        console.log('Raw content (last 500 chars):', result.content.substring(Math.max(0, result.content.length - 500)));
         showMessage('error', `Failed to parse generated questions: ${parseError.message}`);
         setGenerating(false);
         return;
@@ -397,7 +454,6 @@ export const QuestionBankFormPage = () => {
         return;
       }
 
-      // Filter valid questions based on type
       const validQuestions = questionsData.filter((q: any) => {
         if (isMCQ) {
           return q.question_text && q.option_a && q.option_b && q.option_c && q.option_d && q.correct_answer;
@@ -419,8 +475,18 @@ export const QuestionBankFormPage = () => {
         class_level: genConfig.classLevel,
       }));
 
+      const deducted = await deductCredits(
+        creditCost,
+        `AI generated ${questionsWithMetadata.length} ${isMCQ ? 'MCQ' : 'Theory'} questions on "${genConfig.topic}"`
+      );
+
+      if (!deducted) {
+        setGenerating(false);
+        return;
+      }
+
       setGeneratedQuestions(questionsWithMetadata);
-      showMessage('success', `${questionsWithMetadata.length} questions generated successfully!`);
+      showMessage('success', `${questionsWithMetadata.length} questions generated! ${creditCost} credit(s) deducted. Remaining: ${(creditBalance - creditCost).toFixed(2)}`);
     } catch (error: any) {
       console.error('Generation error:', error);
       showMessage('error', `Failed to generate: ${error.message}`);
@@ -455,7 +521,7 @@ export const QuestionBankFormPage = () => {
         
         const insertData: any = {
           institution_id: institutionId,
-          created_by: user?.id, // ✅ Ensure created_by is set
+          created_by: user?.id,
           question_text: q.question_text,
           difficulty: difficultyValue,
           topic: q.topic || genConfig.topic || 'General',
@@ -481,7 +547,6 @@ export const QuestionBankFormPage = () => {
         
         const { error } = await supabase.from(table).insert(insertData);
         if (error) {
-          console.error('Insert error:', error);
           errorCount++;
         } else {
           savedCount++;
@@ -490,7 +555,7 @@ export const QuestionBankFormPage = () => {
       
       if (savedCount > 0) {
         showMessage('success', `${savedCount} questions saved successfully${errorCount > 0 ? `, ${errorCount} failed` : ''}`);
-        // Reload questions
+        
         const { data } = await supabase
           .from(table)
           .select('*')
@@ -507,6 +572,8 @@ export const QuestionBankFormPage = () => {
           setQuestions(mapped);
           setFilteredQuestions(mapped);
         }
+
+        setJustSaved(true);
       } else {
         showMessage('error', `Failed to save questions. ${errorCount} errors.`);
       }
@@ -532,6 +599,13 @@ export const QuestionBankFormPage = () => {
     }
     if (!pdfMetadata.classLevel) {
       showMessage('error', 'Please enter a class/level');
+      return;
+    }
+
+    const creditCost = getCreditCost(pdfMetadata.numberOfQuestions);
+
+    if (creditBalance < creditCost) {
+      showMessage('error', `❌ Insufficient credits. You need ${creditCost} credit(s). Your balance: ${creditBalance}`);
       return;
     }
     
@@ -574,7 +648,6 @@ export const QuestionBankFormPage = () => {
       try {
         questionsData = cleanAndParseJSON(result.content);
       } catch (parseError: any) {
-        console.error('Failed to parse extracted questions:', parseError);
         showMessage('error', `Failed to parse extracted questions: ${parseError.message}`);
         setExtractingPDF(false);
         return;
@@ -594,6 +667,16 @@ export const QuestionBankFormPage = () => {
         difficulty: pdfMetadata.difficulty,
       }));
 
+      const deducted = await deductCredits(
+        creditCost,
+        `AI extracted ${questionsWithMetadata.length} questions from document`
+      );
+
+      if (!deducted) {
+        setExtractingPDF(false);
+        return;
+      }
+
       setGeneratedQuestions(questionsWithMetadata);
       setShowPDFExtractModal(false);
       setPdfFile(null);
@@ -609,7 +692,7 @@ export const QuestionBankFormPage = () => {
         additionalInstructions: '',
       });
       
-      showMessage('success', `${questionsWithMetadata.length} questions extracted! Click "Save All Questions" to save.`);
+      showMessage('success', `${questionsWithMetadata.length} questions extracted! ${creditCost} credit(s) deducted.`);
       setShowGenerateModal(true);
     } catch (error: any) {
       console.error('PDF extraction error:', error);
@@ -649,7 +732,7 @@ export const QuestionBankFormPage = () => {
         const subjectValue = q.subject || q.topic || 'General';
         const insertData: any = {
           institution_id: institutionId,
-          created_by: user?.id, // ✅ Ensure created_by is set
+          created_by: user?.id,
           question_text: q.question_text || q.question || q.text,
           difficulty: q.difficulty || 'Medium',
           topic: q.topic || subjectValue,
@@ -675,7 +758,6 @@ export const QuestionBankFormPage = () => {
       
       if (savedCount > 0) {
         showMessage('success', `${savedCount} questions imported successfully${errorCount > 0 ? `, ${errorCount} failed` : ''}`);
-        // Reload questions
         const { data } = await supabase
           .from(table)
           .select('*')
@@ -692,6 +774,8 @@ export const QuestionBankFormPage = () => {
           setQuestions(mapped);
           setFilteredQuestions(mapped);
         }
+
+        setJustSaved(true);
       } else {
         showMessage('error', `Failed to import questions. ${errorCount} errors.`);
       }
@@ -738,7 +822,6 @@ export const QuestionBankFormPage = () => {
     );
   }
 
-
   return (
     <FormPage
       title={`📚 ${isMCQ ? 'MCQ' : 'Theory'} Question Bank`}
@@ -747,6 +830,25 @@ export const QuestionBankFormPage = () => {
       saveLoading={formLoading}
       maxWidth="xl"
     >
+      {/* Credit Badge */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'flex-end',
+        marginBottom: '12px'
+      }}>
+        <span style={{
+          padding: '8px 16px',
+          background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+          color: '#92400e',
+          borderRadius: '999px',
+          fontWeight: 800,
+          fontSize: '0.9rem',
+          boxShadow: '0 4px 10px rgba(245, 158, 11, 0.15)'
+        }}>
+          🪙 {loadingBalance ? '...' : creditBalance.toFixed(2)} AI Credits
+        </span>
+      </div>
+
       {/* Message */}
       {message && (
         <div className={`alert alert-${message.type}`}>
@@ -756,49 +858,103 @@ export const QuestionBankFormPage = () => {
       )}
 
       {/* Action Buttons */}
-      <div className="qb-actions" style={{
-        display: 'flex',
-        gap: '10px',
-        flexWrap: 'wrap',
-        marginBottom: '16px'
-      }}>
-        <button 
-          className="btn-primary" 
-          onClick={() => setShowGenerateModal(true)}
-          style={{
-            padding: '10px 20px',
-            background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '8px',
-            fontWeight: '600',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          🤖 Generate Questions
-        </button>
-        <button 
-          className="btn-secondary" 
-          onClick={() => setShowImportModal(true)}
-        >
-          📥 Import CSV
-        </button>
-        <button 
-          className="btn-secondary" 
-          onClick={() => setShowPDFExtractModal(true)}
-        >
-          📄 Extract from Document
-        </button>
-        <button 
-          className="btn-secondary" 
-          onClick={() => navigate(`/teacher/question-bank-form/${isMCQ ? 'theory' : 'mcq'}`)}
-        >
-          🔄 Switch to {isMCQ ? 'Theory' : 'MCQ'}
-        </button>
-      </div>
+      {justSaved ? (
+        <div className="qb-actions" style={{
+          display: 'flex',
+          gap: '10px',
+          flexWrap: 'wrap',
+          marginBottom: '16px',
+          padding: '16px',
+          background: 'linear-gradient(135deg, #dcfce7, #bbf7d0)',
+          borderRadius: '12px',
+          border: '1px solid #86efac'
+        }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+            <strong style={{ color: '#166534', fontSize: '1.05rem' }}>✅ Questions saved successfully!</strong>
+            <span style={{ color: '#15803d', fontSize: '0.9rem' }}>What would you like to do next?</span>
+          </div>
+          <button
+            className="btn-primary"
+            onClick={() => {
+              setJustSaved(false);
+              setShowGenerateModal(true);
+              setGenMethod('ai');
+            }}
+            style={{
+              padding: '12px 24px',
+              background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '10px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              fontSize: '0.95rem'
+            }}
+          >
+            🤖 Generate More Questions
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => navigate('/teacher')}
+            style={{
+              padding: '12px 24px',
+              background: '#ffffff',
+              color: '#0369a1',
+              border: '1.5px solid rgba(2, 132, 199, 0.3)',
+              borderRadius: '10px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              fontSize: '0.95rem'
+            }}
+          >
+            🏠 Back to Dashboard
+          </button>
+        </div>
+      ) : (
+        <div className="qb-actions" style={{
+          display: 'flex',
+          gap: '10px',
+          flexWrap: 'wrap',
+          marginBottom: '16px'
+        }}>
+          <button 
+            className="btn-primary" 
+            onClick={() => setShowGenerateModal(true)}
+            style={{
+              padding: '10px 20px',
+              background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            🤖 Generate Questions
+          </button>
+          <button 
+            className="btn-secondary" 
+            onClick={() => setShowImportModal(true)}
+          >
+            📥 Import CSV
+          </button>
+          <button 
+            className="btn-secondary" 
+            onClick={() => setShowPDFExtractModal(true)}
+          >
+            📄 Extract from Document
+          </button>
+          <button 
+            className="btn-secondary" 
+            onClick={() => navigate(`/teacher/question-bank-form/${isMCQ ? 'theory' : 'mcq'}`)}
+          >
+            🔄 Switch to {isMCQ ? 'Theory' : 'MCQ'}
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="qb-filters" style={{
@@ -1030,9 +1186,7 @@ export const QuestionBankFormPage = () => {
         </div>
       )}
 
-      {/* ============================================================ */}
       {/* GENERATE MODAL */}
-      {/* ============================================================ */}
       {showGenerateModal && (
         <div className="modal-overlay" onClick={() => {
           setShowGenerateModal(false);
@@ -1197,15 +1351,24 @@ export const QuestionBankFormPage = () => {
 
                   <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                     <div className="form-group">
-                      <label>Number of Questions</label>
+                      <label>Number of Questions (Max 15)</label>
                       <input
                         type="number"
                         value={genConfig.numberOfQuestions}
-                        onChange={(e) => setGenConfig({ ...genConfig, numberOfQuestions: parseInt(e.target.value) || 5 })}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value) || 1;
+                          setGenConfig({ 
+                            ...genConfig, 
+                            numberOfQuestions: Math.min(Math.max(val, 1), MAX_QUESTIONS_PER_GENERATION) 
+                          });
+                        }}
                         min="1"
-                        max="50"
+                        max={MAX_QUESTIONS_PER_GENERATION}
                         style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                       />
+                      <small style={{ color: '#7c3aed', fontWeight: 600 }}>
+                        Cost: {getCreditCost(genConfig.numberOfQuestions)} credit(s)
+                      </small>
                     </div>
                     <div className="form-group">
                       <label>Difficulty</label>
@@ -1259,10 +1422,29 @@ export const QuestionBankFormPage = () => {
                     />
                   </div>
 
+                  <div style={{
+                    padding: '12px 16px',
+                    background: '#f0f9ff',
+                    borderRadius: '8px',
+                    border: '1px solid #bae6fd',
+                    marginTop: '8px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                      <span style={{ color: '#0369a1', fontWeight: 600 }}>Credits Required:</span>
+                      <span style={{ color: '#0369a1', fontWeight: 800 }}>{getCreditCost(genConfig.numberOfQuestions)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#0369a1', fontWeight: 600 }}>Your Balance:</span>
+                      <span style={{ color: creditBalance >= getCreditCost(genConfig.numberOfQuestions) ? '#166534' : '#991b1b', fontWeight: 800 }}>
+                        {creditBalance.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
                   <button 
                     className="btn-primary" 
                     onClick={handleAIGenerate} 
-                    disabled={generating || !genConfig.topic || !genConfig.classLevel}
+                    disabled={generating || !genConfig.topic || !genConfig.classLevel || creditBalance < getCreditCost(genConfig.numberOfQuestions)}
                     style={{
                       padding: '10px 20px',
                       background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
@@ -1272,10 +1454,11 @@ export const QuestionBankFormPage = () => {
                       fontWeight: '600',
                       cursor: 'pointer',
                       width: '100%',
-                      marginTop: '8px'
+                      marginTop: '8px',
+                      opacity: creditBalance < getCreditCost(genConfig.numberOfQuestions) ? 0.6 : 1
                     }}
                   >
-                    {generating ? 'Generating...' : '🚀 Generate with AI'}
+                    {generating ? 'Generating...' : `🚀 Generate with AI (${getCreditCost(genConfig.numberOfQuestions)} credit${getCreditCost(genConfig.numberOfQuestions) > 1 ? 's' : ''})`}
                   </button>
                 </>
               )}
@@ -1434,7 +1617,6 @@ export const QuestionBankFormPage = () => {
                 </div>
               )}
 
-              {/* Generated Questions Preview */}
               {generatedQuestions && generatedQuestions.length > 0 && (
                 <div className="generated-questions-preview" style={{
                   marginTop: '16px',
@@ -1593,9 +1775,7 @@ export const QuestionBankFormPage = () => {
         </div>
       )}
 
-      {/* ============================================================ */}
       {/* PDF EXTRACT MODAL */}
-      {/* ============================================================ */}
       {showPDFExtractModal && (
         <div className="modal-overlay" onClick={() => setShowPDFExtractModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{
@@ -1659,16 +1839,24 @@ export const QuestionBankFormPage = () => {
                 />
               </div>
               <div className="form-group">
-                <label>Number of Questions to Extract</label>
+                <label>Number of Questions to Extract (Max 15)</label>
                 <input
                   type="number"
                   value={pdfMetadata.numberOfQuestions}
-                  onChange={(e) => setPdfMetadata({ ...pdfMetadata, numberOfQuestions: parseInt(e.target.value) || 10 })}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value) || 1;
+                    setPdfMetadata({ 
+                      ...pdfMetadata, 
+                      numberOfQuestions: Math.min(Math.max(val, 1), MAX_QUESTIONS_PER_GENERATION) 
+                    });
+                  }}
                   min="1"
-                  max="50"
+                  max={MAX_QUESTIONS_PER_GENERATION}
                   style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                 />
-                <small style={{ color: '#6b7a8f', fontSize: '12px' }}>How many questions to extract from the document</small>
+                <small style={{ color: '#7c3aed', fontWeight: 600 }}>
+                  Cost: {getCreditCost(pdfMetadata.numberOfQuestions)} credit(s)
+                </small>
               </div>
               <div className="form-group">
                 <label>Difficulty</label>
@@ -1776,16 +1964,14 @@ export const QuestionBankFormPage = () => {
                   opacity: (!pdfFile || !pdfMetadata.subject || !pdfMetadata.classLevel || extractingPDF) ? 0.6 : 1
                 }}
               >
-                {extractingPDF ? 'Extracting...' : 'Extract Questions'}
+                {extractingPDF ? 'Extracting...' : `Extract Questions (${getCreditCost(pdfMetadata.numberOfQuestions)} credit${getCreditCost(pdfMetadata.numberOfQuestions) > 1 ? 's' : ''})`}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ============================================================ */}
       {/* IMPORT CSV MODAL */}
-      {/* ============================================================ */}
       {showImportModal && (
         <div className="modal-overlay" onClick={() => setShowImportModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{

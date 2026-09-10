@@ -1,11 +1,12 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../services/supabase/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { QuestionBank } from './QuestionBank';
-import { LessonNoteManager } from './LessonNoteManager';
+import { LessonNoteManager, LessonNoteManagerRef } from './LessonNoteManager';
+import { LessonPlanManager, LessonPlanManagerRef } from './LessonPlanManager';
 import { MarkdownRenderer } from '../../components/common/MarkdownRenderer';
 import { aiService } from '../../services/ai/aiService';
 import { ExamManager } from './ExamManager';
@@ -67,6 +68,10 @@ interface Message {
   text: string;
 }
 
+// Credit costs
+const CREDIT_COST_PER_THEORY_STUDENT = 1; // 1 credit per student for theory
+const CREDIT_COST_MCQ = 0; // MCQ is FREE
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -77,6 +82,10 @@ export const TeacherDashboard = () => {
   const isTeacher = userRole === 'teacher';
   const isLecturer = userRole === 'lecturer';
   const roleLabel = isTeacher ? 'Teacher' : 'Lecturer';
+  
+  // Refs for accessing child methods (credits)
+  const lessonNoteManagerRef = useRef<LessonNoteManagerRef>(null);
+  const lessonPlanManagerRef = useRef<LessonPlanManagerRef>(null);
   
   // ============ STATE ============
   const [activeTab, setActiveTab] = useState<'overview' | 'class-students' | 'question-bank' | 'lesson-notes' | 'lesson-plans' | 'create-exam' | 'grade-exam'>('overview');
@@ -91,6 +100,8 @@ export const TeacherDashboard = () => {
   const [message, setMessage] = useState<Message | null>(null);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [classNames, setClassNames] = useState<string[]>([]);
+  const [creditBalance, setCreditBalance] = useState<number>(0);
+  const [loadingBalance, setLoadingBalance] = useState(false);
 
   // Generation states
   const [showGenerateModal, setShowGenerateModal] = useState(false);
@@ -111,18 +122,35 @@ export const TeacherDashboard = () => {
   });
 
   // ============================================
+  // LOAD CREDIT BALANCE (Institution-wide)
+  // ============================================
+  const loadCreditBalance = useCallback(async () => {
+    if (!institution?.id) return;
+    setLoadingBalance(true);
+    try {
+      const { data, error } = await supabase
+        .from('credits')
+        .select('balance')
+        .eq('institution_id', institution.id)
+        .maybeSingle();
+
+      if (error && error.code !== 'PGRST116') throw error;
+      setCreditBalance(data?.balance || 0);
+    } catch (error) {
+      console.error('Error loading credit balance:', error);
+    } finally {
+      setLoadingBalance(false);
+    }
+  }, [institution?.id]);
+
+  // ============================================
   // LOAD SCHOOL SETTINGS
   // ============================================
 
   const loadSchoolSettings = useCallback(async (instId: string) => {
-    if (!instId) {
-      console.log('⚠️ No institution ID provided to loadSchoolSettings');
-      return;
-    }
+    if (!instId) return;
     
     try {
-      console.log('🏫 Loading school settings for institution:', instId);
-      
       const { data, error } = await supabase
         .from('school_settings')
         .select('*')
@@ -135,10 +163,8 @@ export const TeacherDashboard = () => {
       }
 
       if (data) {
-        console.log('✅ School settings loaded:', data);
         setSchoolSettings(data);
       } else {
-        console.log('ℹ️ No school settings found, using defaults');
         setSchoolSettings({
           id: '',
           logo_url: null,
@@ -157,7 +183,7 @@ export const TeacherDashboard = () => {
   }, [institution?.name]);
 
   // ============================================
-  // LOAD DATA
+  // LOAD INSTITUTION
   // ============================================
 
   const loadInstitution = useCallback(async () => {
@@ -187,16 +213,23 @@ export const TeacherDashboard = () => {
         }
         
         setInstitution(inst);
-        console.log('🏛️ Institution loaded:', inst);
-        
         await loadSchoolSettings(profile.institution_id);
-      } else {
-        console.log('⚠️ No institution ID found in profile');
+        // Load credit balance for this institution
+        const { data: creditData } = await supabase
+          .from('credits')
+          .select('balance')
+          .eq('institution_id', profile.institution_id)
+          .maybeSingle();
+        setCreditBalance(creditData?.balance || 0);
       }
     } catch (error) {
       console.error('❌ Error loading institution:', error);
     }
   }, [user?.id, loadSchoolSettings]);
+
+  // ============================================
+  // LOAD ASSIGNMENTS
+  // ============================================
 
   const loadAssignments = useCallback(async () => {
     if (!user?.id) return;
@@ -212,20 +245,9 @@ export const TeacherDashboard = () => {
             subject_id,
             class_id,
             academic_session_id,
-            academic_sessions:academic_session_id (
-              name
-            ),
-            subjects:subject_id (
-              id,
-              name,
-              code
-            ),
-            classes:class_id (
-              id,
-              name,
-              level,
-              stream
-            )
+            academic_sessions:academic_session_id (name),
+            subjects:subject_id (id, name, code),
+            classes:class_id (id, name, level, stream)
           `)
           .eq('teacher_id', user.id);
 
@@ -264,16 +286,8 @@ export const TeacherDashboard = () => {
             teacher_id,
             course_id,
             academic_session_id,
-            academic_sessions:academic_session_id (
-              name
-            ),
-            courses:course_id (
-              id,
-              code,
-              title,
-              department_id,
-              level_id
-            )
+            academic_sessions:academic_session_id (name),
+            courses:course_id (id, code, title, department_id, level_id)
           `)
           .eq('teacher_id', user.id);
 
@@ -305,6 +319,10 @@ export const TeacherDashboard = () => {
     }
   }, [user?.id, isTeacher, isLecturer]);
 
+  // ============================================
+  // LOAD STUDENTS
+  // ============================================
+
   const loadStudents = useCallback(async () => {
     if (!user?.id || assignments.length === 0) {
       setStudents([]);
@@ -332,14 +350,10 @@ export const TeacherDashboard = () => {
           return;
         }
 
-        const { data: classData, error: classError } = await supabase
+        const { data: classData } = await supabase
           .from('classes')
           .select('id, name')
           .in('id', classIds);
-
-        if (classError) {
-          console.error('Error loading class names:', classError);
-        }
 
         const classMap = new Map<string, string>();
         (classData || []).forEach((cls: any) => {
@@ -446,7 +460,6 @@ export const TeacherDashboard = () => {
       setLoading(true);
       await loadInstitution();
       await loadAssignments();
-      await loadStudents();
       setLoading(false);
     };
     loadAll();
@@ -520,6 +533,18 @@ export const TeacherDashboard = () => {
       return;
     }
 
+    // ============================================
+    // CREDIT LOGIC:
+    // - MCQ generation: FREE (0 credits)
+    // - Theory generation: FREE to generate, but will cost 1 credit
+    //   per student AT ASSIGNMENT TIME.
+    // - Lesson Note / Lesson Plan: 1 credit (handled in LessonNoteManager/LessonPlanManager refs)
+    // ============================================
+    // For lesson_note / lesson_plan, we don't charge here because those
+    // have their own managers that already handle credits.
+    // For mcq / theory, we only charge at ASSIGNMENT time (in ExamManager).
+    // So generation itself is free.
+
     setGenerating(true);
     setGeneratedContent(null);
     setShowGeneratedPreview(false);
@@ -568,6 +593,8 @@ export const TeacherDashboard = () => {
         ai_generated: true,
         generation_config: genConfig,
         is_published: false,
+        // Store the credit cost so ExamManager knows how much to charge per student
+        credit_cost_per_student: generationType === 'theory' ? CREDIT_COST_PER_THEORY_STUDENT : 0,
       };
 
       const { error } = await supabase
@@ -663,6 +690,18 @@ export const TeacherDashboard = () => {
             </div>
           </div>
           <div className="user-info">
+            {/* Credit Balance Badge */}
+            <span style={{
+              padding: '6px 14px',
+              background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+              color: '#92400e',
+              borderRadius: '999px',
+              fontWeight: 800,
+              fontSize: '0.85rem',
+              boxShadow: '0 4px 10px rgba(245, 158, 11, 0.15)'
+            }}>
+              🪙 {loadingBalance ? '...' : creditBalance.toFixed(2)} Credits
+            </span>
             <span className="user-name">👤 {user?.user_metadata?.first_name || user?.email}</span>
             <span className="role-badge">{roleLabel}</span>
             <button onClick={handleLogout} className="logout-btn" style={{
@@ -701,7 +740,7 @@ export const TeacherDashboard = () => {
           <div className="stat-card" style={{ background: '#f0f9ff', padding: '12px 16px', borderRadius: '10px' }}>
             <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#0369a1' }}>{assignments.length}</span>
             <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>📋 Teaching load</span>
-            </div>
+          </div>
           <div className="stat-card" style={{ background: '#f0fdf4', padding: '12px 16px', borderRadius: '10px' }}>
             <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#166534' }}>{students.length}</span>
             <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>Students</span>
@@ -734,6 +773,23 @@ export const TeacherDashboard = () => {
           <div className="dashboard-section">
             <h2>📊 Overview</h2>
             
+            {/* Credit Rule Notice */}
+            <div style={{
+              padding: '16px 20px',
+              background: 'linear-gradient(135deg, #f0f9ff, #e0f2fe)',
+              borderRadius: '12px',
+              border: '1px solid #bae6fd',
+              marginBottom: '20px'
+            }}>
+              <h3 style={{ margin: '0 0 8px', color: '#0369a1', fontSize: '1rem' }}>💡 AI Credit Rules</h3>
+              <ul style={{ margin: 0, paddingLeft: '20px', color: '#0c4a6e', fontSize: '0.9rem' }}>
+                <li><strong>MCQ Exams:</strong> Free to generate and assign. ✅</li>
+                <li><strong>Theory Exams:</strong> Free to generate, but costs <strong>1 credit per student</strong> when assigned (AI grading).</li>
+                <li><strong>Lesson Notes & Plans:</strong> 1 credit per AI generation.</li>
+                <li><strong>AI Remarks (Compile Results):</strong> 0.1 credit per remark.</li>
+              </ul>
+            </div>
+
             {/* Quick Actions */}
             <div className="quick-actions" style={{ marginBottom: '24px' }}>
               <h3>🚀 Quick Actions</h3>
@@ -794,7 +850,7 @@ export const TeacherDashboard = () => {
               </div>
             )}
 
-            {/* Subject Tags */}
+            {/* Subjects */}
             {subjects.length > 0 && (
               <div className="subjects-list" style={{ marginBottom: '16px' }}>
                 <h3>📚 Your Subjects</h3>
@@ -814,7 +870,7 @@ export const TeacherDashboard = () => {
               </div>
             )}
 
-            {/* Class Tags */}
+            {/* Classes */}
             {uniqueClasses.length > 0 && (
               <div className="classes-list">
                 <h3>🏫 Your Classes</h3>
@@ -913,7 +969,7 @@ export const TeacherDashboard = () => {
         )}
 
         {/* ============================================================ */}
-        {/* QUESTION BANK TAB - NAVIGATES TO FULL PAGE */}
+        {/* QUESTION BANK TAB */}
         {/* ============================================================ */}
         {activeTab === 'question-bank' && (
           <div className="dashboard-section full-width">
@@ -938,19 +994,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(2, 132, 199, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   📝 Generate Questions with AI
@@ -966,17 +1010,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '600',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#e2e8f0';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = '#f1f5f9';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   📖 Theory Questions
@@ -984,7 +1018,6 @@ export const TeacherDashboard = () => {
               </div>
             </div>
             
-            {/* Embedded preview of question bank */}
             {institution && (
               <div className="embedded-question-bank" style={{
                 maxHeight: '400px',
@@ -1002,19 +1035,6 @@ export const TeacherDashboard = () => {
                 />
               </div>
             )}
-            
-            <div style={{ 
-              textAlign: 'center', 
-              marginTop: '16px',
-              padding: '12px',
-              background: '#f0f9ff',
-              borderRadius: '8px',
-              border: '1px solid #bae6fd'
-            }}>
-              <p style={{ margin: 0, color: '#0369a1' }}>
-                💡 Click "Generate Questions with AI" to access all features including AI generation, CSV import, document extraction, and full question management.
-              </p>
-            </div>
           </div>
         )}
 
@@ -1044,22 +1064,10 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(124, 58, 237, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
-                  🤖 Generate Lesson Note
+                  🤖 Generate Lesson Note (1 credit)
                 </button>
                 <button 
                   className="btn-primary"
@@ -1072,19 +1080,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(2, 132, 199, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   ✏️ Manual Lesson Note
@@ -1093,6 +1089,7 @@ export const TeacherDashboard = () => {
             </div>
             {institution && (
               <LessonNoteManager 
+                ref={lessonNoteManagerRef}
                 institutionId={institution.id}
                 type="lesson_note"
               />
@@ -1126,22 +1123,10 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(124, 58, 237, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
-                  🤖 Generate Lesson Plan
+                  🤖 Generate Lesson Plan (1 credit)
                 </button>
                 <button 
                   className="btn-primary"
@@ -1154,19 +1139,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(2, 132, 199, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   ✏️ Manual Lesson Plan
@@ -1174,16 +1147,16 @@ export const TeacherDashboard = () => {
               </div>
             </div>
             {institution && (
-              <LessonNoteManager 
+              <LessonPlanManager 
+                ref={lessonPlanManagerRef}
                 institutionId={institution.id}
-                type="lesson_plan"
               />
             )}
           </div>
         )}
 
         {/* ============================================================ */}
-        {/* CREATE EXAM TAB */}
+        {/* CREATE EXAM TAB (Credit deduction for theory happens in ExamManager) */}
         {/* ============================================================ */}
         {activeTab === 'create-exam' && (
           <div className="dashboard-section">
@@ -1191,13 +1164,15 @@ export const TeacherDashboard = () => {
               <ExamManager 
                 institutionId={institution.id}
                 subjects={subjects}
+                creditBalance={creditBalance}
+                onCreditChange={loadCreditBalance}
               />
             )}
           </div>
         )}
 
         {/* ============================================================ */}
-        {/* GRADE EXAM TAB - WITH RESULT PROCESSING NAVIGATION */}
+        {/* GRADE EXAM TAB */}
         {/* ============================================================ */}
         {activeTab === 'grade-exam' && (
           <div className="dashboard-section full-width">
@@ -1222,16 +1197,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(245, 158, 11, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   📋 View Scores
@@ -1247,16 +1213,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(124, 58, 237, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   📝 Theory Review
@@ -1272,16 +1229,7 @@ export const TeacherDashboard = () => {
                     borderRadius: '10px',
                     fontWeight: '700',
                     cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                    transition: 'all 0.25s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(2, 132, 199, 0.25)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
+                    fontFamily: '"Times New Roman", Times, serif'
                   }}
                 >
                   📝 Enter Results
@@ -1300,12 +1248,8 @@ export const TeacherDashboard = () => {
                 padding: '14px 16px',
                 borderRadius: '12px',
                 border: '1px solid #fde68a',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }} 
-              onClick={handleViewScores}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
+                cursor: 'pointer'
+              }} onClick={handleViewScores}>
                 <span style={{ fontSize: '1.8rem' }}>📋</span>
                 <h4 style={{ margin: '6px 0 2px', fontSize: '0.95rem', color: '#92400e' }}>View Scores</h4>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>Review and approve</p>
@@ -1315,12 +1259,8 @@ export const TeacherDashboard = () => {
                 padding: '14px 16px',
                 borderRadius: '12px',
                 border: '1px solid #e9d5ff',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }} 
-              onClick={handleTheoryReview}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
+                cursor: 'pointer'
+              }} onClick={handleTheoryReview}>
                 <span style={{ fontSize: '1.8rem' }}>📝</span>
                 <h4 style={{ margin: '6px 0 2px', fontSize: '0.95rem', color: '#6d28d9' }}>Theory Review</h4>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>Review theory answers</p>
@@ -1330,12 +1270,8 @@ export const TeacherDashboard = () => {
                 padding: '14px 16px',
                 borderRadius: '12px',
                 border: '1px solid #e0f2fe',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }} 
-              onClick={handleResultEntry}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
+                cursor: 'pointer'
+              }} onClick={handleResultEntry}>
                 <span style={{ fontSize: '1.8rem' }}>📝</span>
                 <h4 style={{ margin: '6px 0 2px', fontSize: '0.95rem', color: '#0369a1' }}>Enter Results</h4>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>Enter student scores</p>
@@ -1362,10 +1298,10 @@ export const TeacherDashboard = () => {
             }}>
               <div className="modal-header">
                 <h3>
-                  {generationType === 'lesson_note' && '🤖 Generate Lesson Note'}
-                  {generationType === 'lesson_plan' && '🤖 Generate Lesson Plan'}
-                  {generationType === 'mcq' && '🤖 Generate MCQ Questions'}
-                  {generationType === 'theory' && '🤖 Generate Theory Questions'}
+                  {generationType === 'lesson_note' && '🤖 Generate Lesson Note (1 credit)'}
+                  {generationType === 'lesson_plan' && '🤖 Generate Lesson Plan (1 credit)'}
+                  {generationType === 'mcq' && '🤖 Generate MCQ Questions (FREE)'}
+                  {generationType === 'theory' && '🤖 Generate Theory Questions (FREE)'}
                 </h3>
                 <button className="modal-close" onClick={() => setShowGenerateModal(false)}>✕</button>
               </div>
@@ -1375,6 +1311,31 @@ export const TeacherDashboard = () => {
                 padding: '20px 24px',
                 flex: 1
               }}>
+                {/* Credit Info Box */}
+                <div style={{
+                  padding: '12px 16px',
+                  background: generationType === 'mcq' ? '#dcfce7' : generationType === 'theory' ? '#f0f9ff' : '#fef3c7',
+                  borderRadius: '8px',
+                  marginBottom: '16px',
+                  border: `1px solid ${generationType === 'mcq' ? '#86efac' : generationType === 'theory' ? '#bae6fd' : '#fde68a'}`
+                }}>
+                  {generationType === 'mcq' && (
+                    <p style={{ margin: 0, color: '#166534', fontSize: '0.9rem' }}>
+                      ✅ <strong>FREE</strong> — MCQ generation and assignment are completely free.
+                    </p>
+                  )}
+                  {generationType === 'theory' && (
+                    <p style={{ margin: 0, color: '#0369a1', fontSize: '0.9rem' }}>
+                      ℹ️ <strong>FREE to generate.</strong> When you assign this exam to students, it costs <strong>1 credit per student</strong> (AI grading).
+                    </p>
+                  )}
+                  {(generationType === 'lesson_note' || generationType === 'lesson_plan') && (
+                    <p style={{ margin: 0, color: '#92400e', fontSize: '0.9rem' }}>
+                      💰 <strong>1 credit</strong> will be deducted from your institution's balance when saved.
+                    </p>
+                  )}
+                </div>
+
                 <div className="form-group">
                   <label>Topic/Subject *</label>
                   <input

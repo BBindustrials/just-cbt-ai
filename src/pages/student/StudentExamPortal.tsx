@@ -777,7 +777,7 @@ export const StudentExamPortal = () => {
         message: '✅ Your exam has been submitted and graded!',
         secondaryMessage: `📝 You scored ${finalScore}/${totalPossible} (${percentage}%)`,
         cta: 'Continue preparing for your next exam with BB EDTECH AI.',
-        ctaLink: 'https://bbedtech.com',
+        ctaLink: 'https://https://bbedtech.vercel.app/',
         questions_answered: Object.keys(answers).length,
         total_questions: questions.length,
         mcq_score: mcqScore,

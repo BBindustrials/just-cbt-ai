@@ -46,9 +46,18 @@ interface Question {
 interface ExamManagerProps {
   institutionId: string;
   subjects: string[];
+  creditBalance: number;
+  onCreditChange: () => void;
 }
 
-export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subjects }) => {
+const CREDIT_COST_PER_THEORY_STUDENT = 1; // 1 credit per student for theory
+
+export const ExamManager: React.FC<ExamManagerProps> = ({ 
+  institutionId, 
+  subjects,
+  creditBalance,
+  onCreditChange,
+}) => {
   const { user } = useAuth();
   
   // ============ STATE ============
@@ -73,7 +82,7 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
     topic: 'all',
   });
 
-  // Exam form state - removed access_code
+  // Exam form state
   const [examForm, setExamForm] = useState({
     title: '',
     description: '',
@@ -130,22 +139,24 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   }, [institutionId, user?.id]);
 
   const loadQuestions = useCallback(async () => {
-    if (!institutionId) return;
+    if (!institutionId || !user?.id) return;
     try {
-      // Load MCQ questions
+      // FIXED: Load only questions created by this teacher
       const { data: mcqData, error: mcqError } = await supabase
         .from('mcq_questions')
         .select('*')
         .eq('institution_id', institutionId)
+        .eq('created_by', user.id)
         .eq('is_approved', true);
 
       if (mcqError) throw mcqError;
 
-      // Load Theory questions
+      // FIXED: Load only questions created by this teacher
       const { data: theoryData, error: theoryError } = await supabase
         .from('theory_questions')
         .select('*')
         .eq('institution_id', institutionId)
+        .eq('created_by', user.id)
         .eq('is_approved', true);
 
       if (theoryError) throw theoryError;
@@ -163,7 +174,7 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       console.error('Error loading questions:', error);
       showMessage('error', `Failed to load questions: ${error.message}`);
     }
-  }, [institutionId]);
+  }, [institutionId, user?.id]);
 
   // Filter questions based on exam category
   const filterQuestionsByCategory = (questions: Question[], category: 'mcq' | 'theory') => {
@@ -237,7 +248,7 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       // Calculate credit cost - only theory exams cost credits
       const theoryCount = selectedQuestions.filter(item => item.question.question_type === 'Theory').length;
       const isTheoryExam = examForm.exam_category === 'theory';
-      const perStudent = (isTheoryExam && theoryCount > 0) ? 1 : 0;
+      const perStudent = (isTheoryExam && theoryCount > 0) ? CREDIT_COST_PER_THEORY_STUDENT : 0;
       const total = totalStudents * perStudent;
 
       setCreditCost({
@@ -320,6 +331,68 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   };
 
   // ============================================
+  // CREDIT DEDUCTION (Institution-based)
+  // ============================================
+  const deductInstitutionCredits = async (amount: number, description: string): Promise<boolean> => {
+    if (!institutionId || !user?.id) return false;
+    if (amount <= 0) return true; // Nothing to deduct
+
+    try {
+      // Fetch current balance
+      const { data: creditData, error: fetchError } = await supabase
+        .from('credits')
+        .select('balance, lifetime_used')
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+
+      if (fetchError) throw fetchError;
+      if (!creditData) {
+        showMessage('error', 'No credit record found for your institution.');
+        return false;
+      }
+
+      if (creditData.balance < amount) {
+        showMessage('error', `❌ Insufficient credits. Need ${amount}, have ${creditData.balance}.`);
+        return false;
+      }
+
+      const newBalance = creditData.balance - amount;
+      const newLifetimeUsed = (creditData.lifetime_used || 0) + amount;
+
+      // Update credits
+      const { error: updateError } = await supabase
+        .from('credits')
+        .update({
+          balance: newBalance,
+          lifetime_used: newLifetimeUsed,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('institution_id', institutionId);
+
+      if (updateError) throw updateError;
+
+      // Log transaction
+      await supabase.from('credit_transactions').insert({
+        institution_id: institutionId,
+        user_id: user.id, // Track WHO triggered it
+        amount: -amount,
+        balance_after: newBalance,
+        type: 'usage',
+        description,
+      });
+
+      // Refresh parent balance
+      onCreditChange();
+
+      return true;
+    } catch (error) {
+      console.error('Error deducting credits:', error);
+      showMessage('error', 'Failed to deduct credits.');
+      return false;
+    }
+  };
+
+  // ============================================
   // PUBLISH EXAM
   // ============================================
 
@@ -361,7 +434,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
     setLoading(true);
     try {
-      // First delete exam questions
       const { error: questionsError } = await supabase
         .from('exam_questions')
         .delete()
@@ -369,7 +441,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
       if (questionsError) throw questionsError;
 
-      // Then delete class assignments
       const { error: classError } = await supabase
         .from('exam_class_assignments')
         .delete()
@@ -377,7 +448,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
       if (classError) throw classError;
 
-      // Finally delete the exam
       const { error } = await supabase
         .from('exams')
         .delete()
@@ -402,7 +472,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   const handleDuplicateExam = async (examId: string) => {
     setLoading(true);
     try {
-      // Get the exam to duplicate
       const { data: examData, error: examError } = await supabase
         .from('exams')
         .select('*')
@@ -411,7 +480,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
       if (examError) throw examError;
 
-      // Get exam questions
       const { data: questionsData, error: questionsError } = await supabase
         .from('exam_questions')
         .select('question_id, question_type, marks, order_index')
@@ -419,7 +487,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
       if (questionsError) throw questionsError;
 
-      // Create new exam - removed access_code
       const { data: newExam, error: createError } = await supabase
         .from('exams')
         .insert({
@@ -446,7 +513,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
 
       if (createError) throw createError;
 
-      // Copy exam questions
       if (questionsData && questionsData.length > 0) {
         const newQuestions = questionsData.map((q: any) => ({
           exam_id: newExam.id,
@@ -505,7 +571,7 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   };
 
   // ============================================
-  // EDIT EXAM - FIXED
+  // EDIT EXAM
   // ============================================
   
   const handleEditExam = async (exam: Exam) => {
@@ -515,7 +581,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
     setEditingExam(exam);
     setLoading(true);
     try {
-      // Load exam questions
       let questionsData: any[] = [];
       let rpcError = null;
       
@@ -536,9 +601,7 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
         console.warn('RPC error, using fallback:', err);
       }
   
-      // If RPC failed, use fallback query
       if (rpcError || questionsData.length === 0) {
-        console.log('📚 Using fallback query for exam questions');
         const { data: fallbackData, error: fallbackError } = await supabase
           .from('exam_questions')
           .select('*')
@@ -584,7 +647,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
         questionsData = processedData;
       }
   
-      // Load assigned classes
       const { data: classAssignments, error: classError } = await supabase
         .from('exam_class_assignments')
         .select('class_id')
@@ -596,7 +658,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   
       const assignedClassIds = [...new Set((classAssignments || []).map((ca: any) => ca.class_id))];
   
-      // Set form data
       setExamForm({
         title: exam.title,
         description: exam.description || '',
@@ -614,7 +675,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   
       setSelectedClasses(assignedClassIds);
   
-      // Deduplicate questions and set selected questions with their marks
       const uniqueQuestionMap = new Map<string, { question: Question; mark: number }>();
       questionsData.forEach((q: any) => {
         const questionId = q.question_id || q.id;
@@ -646,37 +706,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       }));
       
       setSelectedQuestions(selectedQuestionsList);
-      
-      // IMPORTANT: Update the filtered list to show all questions (including selected ones)
-      // We need to merge selected questions into the filtered list
-      const filtered = filteredAvailableQuestions.filter(q => {
-        const matchesSearch = q.question_text.toLowerCase().includes(questionFilter.search.toLowerCase());
-        const matchesDifficulty = questionFilter.difficulty === 'all' || q.difficulty === questionFilter.difficulty;
-        const matchesTopic = questionFilter.topic === 'all' || q.topic === questionFilter.topic;
-        return matchesSearch && matchesDifficulty && matchesTopic;
-      });
-      
-      // Add selected questions that might not be in the filtered list
-      const selectedIds = new Set(selectedQuestionsList.map(item => item.question.id));
-      const filteredIds = new Set(filtered.map(q => q.id));
-      const missingSelected = selectedQuestionsList
-        .filter(item => !filteredIds.has(item.question.id))
-        .map(item => item.question);
-      
-      // If there are selected questions not in the filtered list, add them
-      if (missingSelected.length > 0) {
-        // Create a temporary combined list for display
-        const combinedList = [...filtered];
-        missingSelected.forEach(q => {
-          if (!combinedList.some(c => c.id === q.id)) {
-            combinedList.push(q);
-          }
-        });
-        // We'll use this in the render
-      }
-      
-      console.log(`📚 Loaded ${selectedQuestionsList.length} questions for exam ${exam.title}`);
-      
       setShowEditModal(true);
     } catch (error: any) {
       console.error('Error loading exam for edit:', error);
@@ -722,8 +751,14 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       const theoryCount = uniqueQuestions.filter(item => item.question.question_type === 'Theory').length;
       const totalStudents = creditCost.studentsCount;
       const isTheoryExam = examForm.exam_category === 'theory';
-      const creditCostPerStudent = (isTheoryExam && theoryCount > 0) ? 1 : 0;
+      const creditCostPerStudent = (isTheoryExam && theoryCount > 0) ? CREDIT_COST_PER_THEORY_STUDENT : 0;
       const totalCreditCost = totalStudents * creditCostPerStudent;
+
+      // ============================================
+      // CREDIT CHECK (Only if editing a theory exam)
+      // ============================================
+      // Note: We don't deduct credits during edit, only on initial creation.
+      // This is to avoid double-charging the same students.
 
       const { data, error } = await supabase.rpc('update_exam_with_details', {
         p_exam_id: editingExam.id,
@@ -782,7 +817,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
           });
 
         if (error) {
-          console.warn('RPC preview failed, using fallback:', error);
           const { data: fallbackData, error: fallbackError } = await supabase
             .from('exam_questions')
             .select('*')
@@ -864,30 +898,21 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       return;
     }
 
-    // Check if theory exam and credit cost
+    // ============================================
+    // CALCULATE CREDIT COST
+    // ============================================
     const theoryCount = selectedQuestions.filter(item => item.question.question_type === 'Theory').length;
     const isTheoryExam = examForm.exam_category === 'theory';
     const totalStudents = creditCost.studentsCount;
-    const creditCostPerStudent = (isTheoryExam && theoryCount > 0) ? 1 : 0;
+    const creditCostPerStudent = (isTheoryExam && theoryCount > 0) ? CREDIT_COST_PER_THEORY_STUDENT : 0;
     const totalCreditCost = totalStudents * creditCostPerStudent;
 
-    // If it's a theory exam with students assigned, check credits
-    if (isTheoryExam && totalStudents > 0 && theoryCount > 0) {
-      const { data: creditData, error: creditError } = await supabase
-        .from('credits')
-        .select('balance')
-        .eq('user_id', user?.id)
-        .single();
-
-      if (creditError) {
-        console.error('Error checking credits:', creditError);
-        showMessage('error', 'Failed to check credit balance');
-        return;
-      }
-
-      const availableCredits = creditData?.balance || 0;
-      if (availableCredits < totalCreditCost) {
-        showMessage('error', `Insufficient credits! This exam requires ${totalCreditCost} credits (1 credit per student for theory questions). You have ${availableCredits} credits.`);
+    // ============================================
+    // CREDIT CHECK (BEFORE creating the exam)
+    // ============================================
+    if (totalCreditCost > 0) {
+      if (creditBalance < totalCreditCost) {
+        showMessage('error', `Insufficient credits! This exam requires ${totalCreditCost} credits. You have ${creditBalance}.`);
         return;
       }
     }
@@ -905,10 +930,10 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       const mcqCount = uniqueQuestions.filter(item => item.question.question_type === 'MCQ').length;
       const theoryCountFinal = uniqueQuestions.filter(item => item.question.question_type === 'Theory').length;
       const totalStudentsFinal = creditCost.studentsCount;
-      const creditCostPerStudentFinal = (examForm.exam_category === 'theory' && theoryCountFinal > 0) ? 1 : 0;
+      const creditCostPerStudentFinal = (examForm.exam_category === 'theory' && theoryCountFinal > 0) ? CREDIT_COST_PER_THEORY_STUDENT : 0;
       const totalCreditCostFinal = totalStudentsFinal * creditCostPerStudentFinal;
 
-      // Create exam - removed access_code
+      // Create exam
       const { data: exam, error: examError } = await supabase
         .from('exams')
         .insert({
@@ -973,35 +998,24 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
         }
       }
 
-      // Deduct credits if it's a theory exam
-      if (examForm.exam_category === 'theory' && theoryCountFinal > 0 && totalStudentsFinal > 0) {
-        const { error: deductError } = await supabase
-          .from('credits')
-          .update({
-            balance: supabase.raw(`balance - ${totalCreditCostFinal}`),
-            lifetime_used: supabase.raw(`lifetime_used + ${totalCreditCostFinal}`),
-          })
-          .eq('user_id', user?.id);
+      // ============================================
+      // DEDUCT CREDITS (Theory exams only)
+      // ============================================
+      if (totalCreditCostFinal > 0) {
+        const deducted = await deductInstitutionCredits(
+          totalCreditCostFinal,
+          `Theory exam "${examForm.title}" assigned to ${totalStudentsFinal} students × ${creditCostPerStudentFinal} credit each`
+        );
 
-        if (deductError) {
-          console.error('Error deducting credits:', deductError);
-          showMessage('warning', `Exam created but credit deduction failed. Please contact support.`);
+        if (!deducted) {
+          showMessage('warning', 'Exam created, but credit deduction failed. Please contact support.');
         } else {
-          await supabase
-            .from('credit_transactions')
-            .insert({
-              user_id: user?.id,
-              amount: -totalCreditCostFinal,
-              description: `Theory exam "${examForm.title}" - ${totalStudentsFinal} students × ${creditCostPerStudentFinal} credit each`,
-              transaction_type: 'exam_creation',
-              reference_id: exam.id,
-            });
-          
-          showMessage('success', `✅ Exam created! ${totalCreditCostFinal} credits deducted for theory grading.`);
+          showMessage('success', `✅ Exam created! ${totalCreditCostFinal} credits deducted.`);
         }
+      } else {
+        showMessage('success', `✅ Exam "${examForm.title}" created successfully! (FREE)`);
       }
 
-      showMessage('success', `✅ Exam "${examForm.title}" created successfully! (${uniqueQuestions.length} questions)`);
       setShowCreateModal(false);
       resetForm();
       await loadExams();
@@ -1061,7 +1075,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
   };
 
   const getFilteredQuestions = () => {
-    // Get questions matching filters
     let filtered = filteredAvailableQuestions.filter(q => {
       const matchesSearch = q.question_text.toLowerCase().includes(questionFilter.search.toLowerCase());
       const matchesDifficulty = questionFilter.difficulty === 'all' || q.difficulty === questionFilter.difficulty;
@@ -1069,14 +1082,12 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
       return matchesSearch && matchesDifficulty && matchesTopic;
     });
     
-    // Add any selected questions that might not be in the filtered list
     const selectedIds = new Set(selectedQuestions.map(item => item.question.id));
     const filteredIds = new Set(filtered.map(q => q.id));
     const missingSelected = selectedQuestions
       .filter(item => !filteredIds.has(item.question.id))
       .map(item => item.question);
     
-    // Combine filtered and missing selected questions
     const combined = [...filtered];
     missingSelected.forEach(q => {
       if (!combined.some(c => c.id === q.id)) {
@@ -1299,7 +1310,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
                   </div>
                 </div>
 
-                {/* Rest of the form fields... */}
                 <div className="form-row">
                   <div className="form-group">
                     <label>Course/Subject Code</label>
@@ -1452,6 +1462,15 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
                       <div className="cost-item total">
                         <span className="cost-label">Total Credits Required:</span>
                         <span className="cost-value highlight">{creditCost.total}</span>
+                      </div>
+                      <div className="cost-item">
+                        <span className="cost-label">Institution Balance:</span>
+                        <span className="cost-value" style={{ 
+                          color: creditBalance >= creditCost.total ? '#166534' : '#991b1b',
+                          fontWeight: 700 
+                        }}>
+                          🪙 {creditBalance.toFixed(2)}
+                        </span>
                       </div>
                     </div>
                     <p className="credit-note">
@@ -1653,7 +1672,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
             </div>
 
             <div className="modal-body">
-              {/* Same form fields as Create Modal */}
               <div className="exam-form-section">
                 <h4>📋 Exam Settings</h4>
                 
@@ -1786,7 +1804,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
                 </div>
               </div>
 
-              {/* Exam Options */}
               <div className="exam-form-section">
                 <h4>⚙️ Exam Options</h4>
                 <div className="checkbox-group">
@@ -1817,7 +1834,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
                 </div>
               </div>
 
-              {/* Class Assignment */}
               <div className="exam-form-section">
                 <h4>🏫 Assign to Classes</h4>
                 <div className="class-selector">
@@ -1880,7 +1896,6 @@ export const ExamManager: React.FC<ExamManagerProps> = ({ institutionId, subject
                 </div>
               )}
 
-              {/* Question Selection */}
               <div className="exam-form-section">
                 <div className="question-selection-header">
                   <h4>

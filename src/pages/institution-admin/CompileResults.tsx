@@ -66,6 +66,11 @@ interface SchoolSettings {
   website: string;
 }
 
+// ============================================
+// CONSTANTS
+// ============================================
+const CREDIT_COST_PER_REMARK = 0.1;
+
 export const CompileResults = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -90,6 +95,8 @@ export const CompileResults = () => {
   const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
   const [generatingAI, setGeneratingAI] = useState(false);
   const [generatingPDF, setGeneratingPDF] = useState(false);
+  const [creditBalance, setCreditBalance] = useState<number>(0);
+  const [loadingBalance, setLoadingBalance] = useState(false);
 
   // Get institution ID from user profile
   useEffect(() => {
@@ -115,6 +122,13 @@ export const CompileResults = () => {
     getInstitution();
   }, [user]);
 
+  // Load credit balance
+  useEffect(() => {
+    if (institutionId) {
+      loadCreditBalance();
+    }
+  }, [institutionId]);
+
   useEffect(() => {
     if (institutionId) {
       loadSessions();
@@ -135,6 +149,95 @@ export const CompileResults = () => {
       loadResults();
     }
   }, [selectedClass, selectedSession, selectedTerm]);
+
+  // ============================================
+  // LOAD CREDIT BALANCE
+  // ============================================
+  const loadCreditBalance = async () => {
+    if (!institutionId) return;
+    setLoadingBalance(true);
+    try {
+      const { data, error } = await supabase
+        .from('credits')
+        .select('balance')
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+  
+      if (error && error.code !== 'PGRST116') throw error;
+      setCreditBalance(data?.balance || 0);
+    } catch (error) {
+      console.error('Error loading credit balance:', error);
+    } finally {
+      setLoadingBalance(false);
+    }
+  };
+
+
+  // ============================================
+  // DEDUCT CREDITS
+  // ============================================
+const deductCredits = async (amount: number, description: string): Promise<boolean> => {
+  if (!institutionId || !user?.id) return false;
+
+  try {
+    const { data: creditData, error: fetchError } = await supabase
+      .from('credits')
+      .select('balance, lifetime_used')
+      .eq('institution_id', institutionId)
+      .maybeSingle();
+
+    if (fetchError) throw fetchError;
+    if (!creditData) {
+      setMessage({ 
+        type: 'error', 
+        text: `❌ No credit record found for your institution. Please contact the Platform Admin.` 
+      });
+      return false;
+    }
+
+    if (creditData.balance < amount) {
+      setMessage({ 
+        type: 'error', 
+        text: `❌ Insufficient credits. You need ${amount} credits. Institution balance: ${creditData.balance}` 
+      });
+      return false;
+    }
+
+    const newBalance = creditData.balance - amount;
+    const newLifetimeUsed = (creditData.lifetime_used || 0) + amount;
+
+    const { error: updateError } = await supabase
+      .from('credits')
+      .update({
+        balance: newBalance,
+        lifetime_used: newLifetimeUsed,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('institution_id', institutionId);
+
+    if (updateError) throw updateError;
+
+    // Log the transaction
+    await supabase
+      .from('credit_transactions')
+      .insert({
+        institution_id: institutionId,
+        user_id: user.id, // Still track WHO triggered it
+        amount: -amount,
+        balance_after: newBalance,
+        type: 'usage',
+        description,
+      });
+
+    setCreditBalance(newBalance);
+    return true;
+  } catch (error) {
+    console.error('Error deducting credits:', error);
+    setMessage({ type: 'error', text: 'Failed to deduct credits. Please try again.' });
+    return false;
+  }
+};
+
 
   // ============================================
   // LOAD FUNCTIONS
@@ -317,7 +420,6 @@ export const CompileResults = () => {
     try {
       setLoading(true);
       
-      // Get students in the class
       const { data: studentsData, error: studentsError } = await supabase
         .from('students')
         .select(`
@@ -347,7 +449,6 @@ export const CompileResults = () => {
 
       const studentIds = studentsData.map((s: any) => s.id);
 
-      // Get compiled results for these students
       const { data: compiledData, error: compiledError } = await supabase
         .from('compiled_results')
         .select(`
@@ -364,11 +465,9 @@ export const CompileResults = () => {
         console.error('Error loading compiled results:', compiledError);
       }
 
-      // Get class name for display
       const classInfo = classes.find(c => c.id === selectedClass);
       const sessionInfo = sessions.find(s => s.id === selectedSession);
 
-      // If no compiled results, create empty entries for all students
       const finalResults = studentsData.map((student: any) => {
         const compiled = compiledData?.find((c: any) => c.student_id === student.id);
         const studentName = `${student.profile?.first_name || ''} ${student.profile?.last_name || ''}`.trim() || 'Unknown Student';
@@ -392,21 +491,17 @@ export const CompileResults = () => {
         };
       });
 
-      // Sort by total score descending
       const sortedResults = finalResults.sort((a, b) => b.total_score - a.total_score);
       
-      // Recalculate positions
       sortedResults.forEach((result, index) => {
         result.position = index + 1;
       });
 
-      // Calculate class average
       const totalScores = sortedResults.map((r: any) => r.total_score);
       const classAverage = totalScores.length > 0 
         ? Math.round(totalScores.reduce((a, b) => a + b, 0) / totalScores.length) 
         : 0;
 
-      // Add class average to each result
       sortedResults.forEach(result => {
         result.class_average = classAverage;
       });
@@ -439,7 +534,6 @@ export const CompileResults = () => {
     setLoading(true);
     
     try {
-      // Get all subjects for this class
       const { data: subjectData, error: subjectError } = await supabase
         .from('teacher_subjects')
         .select(`
@@ -474,7 +568,6 @@ export const CompileResults = () => {
       const studentIds = students.map((s: any) => s.id);
       const subjectIds = subjectList.map((s: any) => s.id);
 
-      // Get compiled results for these students and subjects
       const { data: compiledData, error: compiledError } = await supabase
         .from('compiled_results')
         .select('*')
@@ -488,7 +581,6 @@ export const CompileResults = () => {
         console.error('Error fetching compiled results:', compiledError);
       }
 
-      // Build student scores map
       const studentScores: Record<string, Record<string, { ca: number; exam: number; total: number; grade: string }>> = {};
 
       students.forEach((student: any) => {
@@ -603,7 +695,6 @@ export const CompileResults = () => {
 
       if (error) throw error;
 
-      // Update local state
       setResults(prev => prev.map(r => 
         r.student_id === selectedStudent.student_id ? { ...r, admin_remarks: adminRemark } : r
       ));
@@ -624,7 +715,6 @@ export const CompileResults = () => {
       return;
     }
 
-    // Filter students based on criteria
     let targetStudents = [...results];
     if (bulkCriteria !== 'all') {
       targetStudents = targetStudents.filter(s => {
@@ -664,7 +754,6 @@ export const CompileResults = () => {
         if (!error) successCount++;
       }
 
-      // Update local state
       const updatedIds = targetStudents.map(s => s.student_id);
       setResults(prev => prev.map(r => 
         updatedIds.includes(r.student_id) ? { ...r, admin_remarks: bulkRemark } : r
@@ -682,13 +771,21 @@ export const CompileResults = () => {
   };
 
   // ============================================
-  // AI GENERATE REMARK
+  // AI GENERATE REMARK (WITH CREDIT DEDUCTION)
   // ============================================
 
   const handleAIGenerateRemark = async (student: CompiledResult) => {
+    // 1. Check if user has enough credits
+    if (creditBalance < CREDIT_COST_PER_REMARK) {
+      setMessage({ 
+        type: 'error', 
+        text: `❌ Insufficient credits. You need at least ${CREDIT_COST_PER_REMARK} credits to generate a remark. Your balance: ${creditBalance}` 
+      });
+      return;
+    }
+
     setGeneratingAI(true);
     try {
-      // Use import.meta.env for Vite
       const apiKey = (import.meta as any).env?.VITE_OPENROUTER_API_KEY || '';
       
       const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -727,9 +824,28 @@ export const CompileResults = () => {
       const data = await response.json();
       const remark = data.choices?.[0]?.message?.content || '';
 
+      if (!remark) {
+        throw new Error('AI returned an empty response');
+      }
+
+      // 2. Deduct credits ONLY after successful AI generation
+      const success = await deductCredits(
+        CREDIT_COST_PER_REMARK, 
+        `AI remark for ${student.student_name} (${student.student_id_number})`
+      );
+
+      if (!success) {
+        setGeneratingAI(false);
+        return;
+      }
+
       setAdminRemark(remark);
       setSelectedStudent(student);
       setShowRemarkModal(true);
+      setMessage({ 
+        type: 'success', 
+        text: `✅ AI remark generated! ${CREDIT_COST_PER_REMARK} credits deducted. Remaining: ${(creditBalance - CREDIT_COST_PER_REMARK).toFixed(2)}` 
+      });
     } catch (error) {
       console.error('Error generating AI remark:', error);
       setMessage({ type: 'error', text: 'Failed to generate AI remark. Please try again.' });
@@ -788,9 +904,14 @@ export const CompileResults = () => {
       <div className="compilation-header">
         <h1>📊 Compile Results</h1>
         <p>Compile and review student results with administrative remarks</p>
-        {template && (
-          <span className="template-badge">📋 Template: {template.name}</span>
-        )}
+        <div className="header-badges">
+          {template && (
+            <span className="template-badge">📋 Template: {template.name}</span>
+          )}
+          <span className="credit-badge" title="AI Credits Remaining">
+            🪙 {loadingBalance ? '...' : creditBalance.toFixed(2)} credits
+          </span>
+        </div>
       </div>
 
       {message && (
@@ -947,8 +1068,8 @@ export const CompileResults = () => {
                         <button 
                           className="btn-ai-remark"
                           onClick={() => handleAIGenerateRemark(result)}
-                          disabled={generatingAI}
-                          title="Generate AI Remark"
+                          disabled={generatingAI || creditBalance < CREDIT_COST_PER_REMARK}
+                          title={`Generate AI Remark (Cost: ${CREDIT_COST_PER_REMARK} credit)`}
                         >
                           🤖
                         </button>
@@ -1014,9 +1135,9 @@ export const CompileResults = () => {
               <button 
                 className="btn-ai-generate"
                 onClick={() => handleAIGenerateRemark(selectedStudent)}
-                disabled={generatingAI}
+                disabled={generatingAI || creditBalance < CREDIT_COST_PER_REMARK}
               >
-                🤖 Generate AI Remark
+                🤖 Generate AI Remark ({CREDIT_COST_PER_REMARK} credit)
               </button>
             </div>
             <div className="modal-footer">
@@ -1077,10 +1198,8 @@ const ReportCardModal = ({
   const handlePDFExport = async () => {
     setGeneratingPDF(true);
     try {
-      // Build the report card HTML content
       const reportContent = buildReportCardHTML(student, session, term, classInfo, template, schoolSettings);
       
-      // Create a new window for printing/PDF
       const printWindow = window.open('', '_blank', 'width=800,height=600');
       if (!printWindow) {
         alert('Please allow popups to download PDF');

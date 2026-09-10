@@ -36,6 +36,14 @@ interface InviteLink {
   status: 'active' | 'expired' | 'used';
 }
 
+interface InstitutionCredit {
+  institution_id: string;
+  institution_name: string;
+  balance: number;
+  lifetime_used: number;
+  lifetime_earned: number;
+}
+
 interface MessageWithLink {
   type: 'success' | 'error' | 'info';
   text: string;
@@ -80,7 +88,14 @@ export const PlatformAdminDashboard = () => {
     totalStudents: 0,
     monthlyRevenue: 0,
   });
-  
+
+  // Credit Usage State (For Institutions)
+  const [institutionCredits, setInstitutionCredits] = useState<InstitutionCredit[]>([]);
+  const [selectedCreditInstitutionId, setSelectedCreditInstitutionId] = useState('all');
+  const [manualCreditAmount, setManualCreditAmount] = useState(500);
+  const [showManualCreditModal, setShowManualCreditModal] = useState(false);
+  const [creditLoading, setCreditLoading] = useState(false);
+
   // Active tab
   const [activeTab, setActiveTab] = useState<'institutions' | 'invite_links' | 'subscriptions' | 'support' | 'audit'>('institutions');
 
@@ -90,6 +105,13 @@ export const PlatformAdminDashboard = () => {
     loadInviteLinks();
     loadStats();
   }, []);
+
+  // Load credits whenever institutions are loaded or filter changes
+  useEffect(() => {
+    if (institutions.length > 0) {
+      loadInstitutionCredits();
+    }
+  }, [institutions, selectedCreditInstitutionId]);
 
   const loadInstitutions = async () => {
     setLoading(true);
@@ -154,6 +176,43 @@ export const PlatformAdminDashboard = () => {
       });
     } catch (error) {
       console.error('Error loading stats:', error);
+    }
+  };
+
+  // ============================================
+  // LOAD CREDITS DIRECTLY FROM INSTITUTION
+  // ============================================
+  const loadInstitutionCredits = async () => {
+    setCreditLoading(true);
+    try {
+      let query = supabase
+        .from('credits')
+        .select('institution_id, balance, lifetime_used, lifetime_earned');
+
+      if (selectedCreditInstitutionId !== 'all') {
+        query = query.eq('institution_id', selectedCreditInstitutionId);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      const formattedData = (data || []).map((c: any) => {
+        const institution = institutions.find(i => i.id === c.institution_id);
+        return {
+          institution_id: c.institution_id,
+          institution_name: institution?.name || 'Unknown Institution',
+          balance: c.balance || 0,
+          lifetime_used: c.lifetime_used || 0,
+          lifetime_earned: c.lifetime_earned || 0,
+        };
+      });
+
+      setInstitutionCredits(formattedData);
+    } catch (error) {
+      console.error('Error loading institution credits:', error);
+      showMessage('error', 'Failed to load institution credits');
+    } finally {
+      setCreditLoading(false);
     }
   };
 
@@ -249,6 +308,20 @@ export const PlatformAdminDashboard = () => {
         console.warn('Invite link creation failed, but institution was created');
       }
 
+      // ============================================
+      // Grant 500 Credits to the INSTITUTION (via RPC)
+      // ============================================
+      const { error: creditError } = await supabase.rpc('grant_institution_credits', {
+        p_institution_id: institution.id,
+        p_amount: 500,
+      });
+
+      if (creditError) {
+        console.warn('Could not grant 500 institution credits:', creditError.message);
+      } else {
+        console.log('✅ 500 credits granted to institution:', institution.id);
+      }
+
       setInstitutionName('');
       setInstitutionAbbreviation('');
       setAdminEmail('');
@@ -262,7 +335,7 @@ export const PlatformAdminDashboard = () => {
 
       showMessage(
         'info',
-        `✅ Institution "${institutionName}" (${institutionAbbreviation.toUpperCase()}) created! Please copy the link below and send it manually to ${adminEmail}.`,
+        `✅ Institution "${institutionName}" (${institutionAbbreviation.toUpperCase()}) created! 500 AI credits assigned to the institution.`,
         inviteLinkFull,
         '📋 Copy invitation link (send to admin)'
       );
@@ -276,6 +349,38 @@ export const PlatformAdminDashboard = () => {
       showMessage('error', err.message || 'Failed to create institution');
     } finally {
       setFormLoading(false);
+    }
+  };
+
+  // ============================================
+  // Manual Credit Addition to INSTITUTION
+  // ============================================
+  const handleManualCreditAdd = async () => {
+    if (!selectedCreditInstitutionId || selectedCreditInstitutionId === 'all') {
+      showMessage('error', 'Please select a specific institution to add credits to');
+      return;
+    }
+
+    if (!manualCreditAmount || manualCreditAmount <= 0) {
+      showMessage('error', 'Please enter a valid amount');
+      return;
+    }
+
+    try {
+      const { error } = await supabase.rpc('grant_institution_credits', {
+        p_institution_id: selectedCreditInstitutionId,
+        p_amount: manualCreditAmount,
+      });
+
+      if (error) throw error;
+
+      showMessage('success', `✅ ${manualCreditAmount} credits added to the institution!`);
+      setShowManualCreditModal(false);
+      setManualCreditAmount(500);
+      await loadInstitutionCredits();
+    } catch (err: any) {
+      console.error('Error manually adding credits:', err);
+      showMessage('error', err.message || 'Failed to add credits');
     }
   };
 
@@ -524,7 +629,7 @@ export const PlatformAdminDashboard = () => {
           required
         />
         <small className="form-hint">
-          This email will receive the invitation link.
+          This email will receive the invitation link and 500 free credits.
         </small>
       </div>
 
@@ -822,9 +927,12 @@ export const PlatformAdminDashboard = () => {
           </button>
           <button 
             className={`tab-btn ${activeTab === 'subscriptions' ? 'active' : ''}`}
-            onClick={() => setActiveTab('subscriptions')}
+            onClick={() => {
+              setActiveTab('subscriptions');
+              loadInstitutionCredits();
+            }}
           >
-            💳 Subscriptions
+            💳 AI Credits
           </button>
           <button 
             className={`tab-btn ${activeTab === 'support' ? 'active' : ''}`}
@@ -1043,26 +1151,89 @@ export const PlatformAdminDashboard = () => {
           </div>
         )}
 
-        {/* Subscriptions Tab */}
+        {/* Subscriptions Tab (Shows Institution AI Credits) */}
         {activeTab === 'subscriptions' && (
           <div className="dashboard-section">
-            <div className="section-title">
-              <span>💳</span> Subscription Management
-            </div>
-            <div className="subscriptions-info">
-              <div className="info-card">
-                <h4>Plan Options</h4>
-                <ul>
-                  <li><strong>Secondary School:</strong> ₦60,000 per term (90 days) - 50 teachers, 100 credits each</li>
-                  <li><strong>University:</strong> ₦400,000 per annum - 200 lecturers, 500 credits each</li>
-                  <li><strong>Enterprise:</strong> Custom pricing - Unlimited users, priority support</li>
-                </ul>
+            <div className="section-header-actions">
+              <div className="section-title">
+                <span>💳</span> Institution AI Credit Usage & Manual Grants
               </div>
-              <div className="info-card">
-                <h4>Recent Transactions</h4>
-                <p className="text-muted">Payment integration coming soon with Paystack</p>
-              </div>
+              <button 
+                className="btn-primary" 
+                onClick={() => setShowManualCreditModal(true)}
+                style={{ background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)' }}
+              >
+                + Manually Add Credits
+              </button>
             </div>
+
+            <div className="filter-bar" style={{ marginBottom: '16px', display: 'flex', gap: '12px', alignItems: 'center' }}>
+              <select
+                value={selectedCreditInstitutionId}
+                onChange={(e) => setSelectedCreditInstitutionId(e.target.value)}
+                className="filter-select"
+                style={{ padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '8px', minWidth: '200px' }}
+              >
+                <option value="all">All Institutions</option>
+                {institutions.map(inst => (
+                  <option key={inst.id} value={inst.id}>{inst.name}</option>
+                ))}
+              </select>
+              <button className="btn-secondary" onClick={loadInstitutionCredits} disabled={creditLoading}>
+                {creditLoading ? '⏳ Loading...' : '🔄 Refresh Credits'}
+              </button>
+            </div>
+
+            {institutionCredits.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">💳</div>
+                <p>No credit usage records found for the selected institution.</p>
+              </div>
+            ) : (
+              <div className="institutions-table-container">
+                <table className="institutions-table">
+                  <thead>
+                    <tr>
+                      <th>Institution</th>
+                      <th>Credit Balance</th>
+                      <th>Lifetime Used</th>
+                      <th>Lifetime Earned</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {institutionCredits.map((ic) => (
+                      <tr key={ic.institution_id}>
+                        <td className="institution-name">
+                          <strong>{ic.institution_name}</strong>
+                        </td>
+                        <td>
+                          <span className="limit-badge">🪙 {ic.balance}</span>
+                        </td>
+                        <td>
+                          <span className="limit-badge">📉 {ic.lifetime_used}</span>
+                        </td>
+                        <td>
+                          <span className="limit-badge">📈 {ic.lifetime_earned}</span>
+                        </td>
+                        <td>
+                          <button 
+                            className="action-btn"
+                            title="Manually Add Credits to this Institution"
+                            onClick={() => {
+                              setSelectedCreditInstitutionId(ic.institution_id);
+                              setShowManualCreditModal(true);
+                            }}
+                          >
+                            ➕
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
@@ -1135,6 +1306,47 @@ export const PlatformAdminDashboard = () => {
           size="xl"
         >
           {renderInviteLinksContent()}
+        </FormModal>
+
+        {/* Manual Credit Add Modal (For Institutions) */}
+        <FormModal
+          isOpen={showManualCreditModal}
+          onClose={() => setShowManualCreditModal(false)}
+          title="➕ Manually Add AI Credits to Institution"
+          onSave={handleManualCreditAdd}
+          onSaveLabel="Add Credits"
+          saveLoading={formLoading}
+          size="md"
+        >
+          <div className="form-group">
+            <label>Select Institution</label>
+            <select
+              value={selectedCreditInstitutionId === 'all' ? (institutionCredits[0]?.institution_id || '') : selectedCreditInstitutionId}
+              onChange={(e) => setSelectedCreditInstitutionId(e.target.value)}
+              className="form-control"
+              style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+            >
+              <option value="">Select an institution...</option>
+              {institutions.map(inst => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginTop: '16px' }}>
+            <label>Amount to Add</label>
+            <input
+              type="number"
+              min="1"
+              max="1000000"
+              value={manualCreditAmount}
+              onChange={(e) => setManualCreditAmount(parseInt(e.target.value) || 0)}
+              style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+            />
+            <small className="form-hint">This bypasses the paywall and directly adds credits.</small>
+          </div>
         </FormModal>
       </div>
     </div>

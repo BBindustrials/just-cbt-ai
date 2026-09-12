@@ -81,31 +81,21 @@ export const StudentExamPortal = () => {
   const [showCalculator, setShowCalculator] = useState(false);
   const [showFullscreenOverlay, setShowFullscreenOverlay] = useState(true);
   const [fullscreenAttempted, setFullscreenAttempted] = useState(false);
-  const [dataLoaded, setDataLoaded] = useState(false);
   const [examLoadError, setExamLoadError] = useState<string | null>(null);
-  const [loadingQuestions, setLoadingQuestions] = useState(false);
-  const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [saveStatus, setSaveStatus] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
-  const [lastSavedLength, setLastSavedLength] = useState<Record<string, number>>({});
   const [fullscreenWarning, setFullscreenWarning] = useState<string | null>(null);
   const [examStarted, setExamStarted] = useState(false);
   const [violationCount, setViolationCount] = useState(0);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
   const [timeUpWarning, setTimeUpWarning] = useState(false);
   const [autoSubmitCountdown, setAutoSubmitCountdown] = useState(0);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
 
   // Anti-Cheat Hook
   const { 
-    violations, 
     logCheatEvent, 
     getCheatLog, 
-    clearViolations,
-    isLocked,
-    forceFullscreen,
-    lockExam
+    isLocked 
   } = useAntiCheat({
     onLock: () => {
       console.log('⚠️ Violation detected');
@@ -198,7 +188,6 @@ export const StudentExamPortal = () => {
         if (screen.orientation) {
           await screen.orientation.lock('portrait').catch(() => {});
         }
-        setIsFullscreen(true);
         setShowFullscreenOverlay(false);
         setFullscreenAttempted(true);
         setFullscreenWarning(null);
@@ -209,7 +198,6 @@ export const StudentExamPortal = () => {
       return false;
     } catch (error) {
       console.warn('Fullscreen request failed:', error);
-      setIsFullscreen(false);
       setShowFullscreenOverlay(true);
       return false;
     }
@@ -221,8 +209,6 @@ export const StudentExamPortal = () => {
       const isCurrentlyFullscreen = !!document.fullscreenElement;
       
       if (!isCurrentlyFullscreen && examStarted && !examSubmitted) {
-        setIsFullscreen(false);
-        
         // Only count violation once per exit
         if (!fullscreenReentryAttempted.current) {
           fullscreenReentryAttempted.current = true;
@@ -256,7 +242,6 @@ export const StudentExamPortal = () => {
           }
         }, 1500);
       } else if (isCurrentlyFullscreen) {
-        setIsFullscreen(true);
         fullscreenReentryAttempted.current = false;
         setFullscreenWarning(null);
       }
@@ -288,7 +273,6 @@ export const StudentExamPortal = () => {
       if (e.key === 'Escape' && document.fullscreenElement) {
         e.preventDefault();
         e.stopPropagation();
-        // Don't count as violation - just prevent
         showWarning('⛔ ESC key disabled during exam!');
         return false;
       }
@@ -442,7 +426,6 @@ export const StudentExamPortal = () => {
     const handleFocus = () => {
       if (examStarted && !examSubmitted) {
         setFullscreenWarning(null);
-        // Re-enter fullscreen if exited
         if (!document.fullscreenElement) {
           setTimeout(() => {
             if (!document.fullscreenElement && !examSubmitted) {
@@ -637,7 +620,7 @@ export const StudentExamPortal = () => {
   };
 
   // ============================================
-  // EXAM SUBMISSION - FIXED: Store final_score as PERCENTAGE
+  // EXAM SUBMISSION - Store final_score as PERCENTAGE
   // ============================================
 
   const handleSubmitExam = useCallback(async () => {
@@ -653,7 +636,6 @@ export const StudentExamPortal = () => {
   
     isSubmittingRef.current = true;
     setLoading(true);
-    setSubmissionError(null);
   
     try {
       const timeSpent = Math.floor((Date.now() - startTimeRef.current) / 1000);
@@ -732,9 +714,8 @@ export const StudentExamPortal = () => {
       const aiTheoryScore = theoryGradingResults.reduce((sum, r) => sum + (r.marks_awarded || 0), 0);
       const totalScore = mcqScore + aiTheoryScore;
       const totalPossible = totalMcqMarks + totalTheoryMarks;
-      const finalScore = totalScore; // Actual raw score (e.g., 12)
+      const finalScore = totalScore;
       
-      // 🔥 FIXED: Calculate percentage (0-100)
       const percentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
   
       const allSuggestions = theoryGradingResults
@@ -742,21 +723,16 @@ export const StudentExamPortal = () => {
         .map(r => r.suggestions)
         .filter(s => s && s.length > 0);
 
-      // ✅ Store final_score as PERCENTAGE (0-100)
-      // This is what the import expects!
       const updateData: any = {
         status: 'submitted',
         completed_at: new Date().toISOString(),
         time_spent_seconds: timeSpent,
         cheat_attempts: violationCount,
         cheat_log: cheatLog,
-        final_score: percentage, // 🔥 Store as PERCENTAGE (0-100)
+        final_score: percentage,
         grading_status: 'ai_graded',
         question_feedback: theoryGradingResults,
         improvement_suggestions: allSuggestions.join('\n\n'),
-        // Also store raw score for reference (optional - if you add this column)
-        // raw_score: finalScore,
-        // total_possible: totalPossible,
       };
   
       console.log('📊 Update data being sent:', updateData);
@@ -777,7 +753,7 @@ export const StudentExamPortal = () => {
         message: '✅ Your exam has been submitted and graded!',
         secondaryMessage: `📝 You scored ${finalScore}/${totalPossible} (${percentage}%)`,
         cta: 'Continue preparing for your next exam with BB EDTECH AI.',
-        ctaLink: 'https://https://bbedtech.vercel.app/',
+        ctaLink: 'https://bbedtech.vercel.app/',
         questions_answered: Object.keys(answers).length,
         total_questions: questions.length,
         mcq_score: mcqScore,
@@ -786,7 +762,7 @@ export const StudentExamPortal = () => {
         total_theory_marks: totalTheoryMarks,
         score: finalScore,
         total_possible: totalPossible,
-        percentage: percentage, // 🔥 Pass percentage to UI
+        percentage: percentage,
         needs_teacher_review: theoryQuestions.some(q => !answers[q.question_id]?.answer),
         theory_grading_results: theoryGradingResults,
         violation_count: violationCount,
@@ -800,23 +776,18 @@ export const StudentExamPortal = () => {
         document.exitFullscreen();
       }
   
-      if (clearViolations) {
-        clearViolations();
-      }
-  
       setTimeout(() => {
         navigate('/exam/dashboard');
       }, 10000);
   
     } catch (error: any) {
       console.error('❌ Error submitting exam:', error);
-      setSubmissionError(error.message || 'Failed to submit exam. Please try again.');
       alert('Failed to submit exam. Please try again.\n\n' + error.message);
     } finally {
       setLoading(false);
       isSubmittingRef.current = false;
     }
-  }, [assignment?.id, examSubmitted, questions, answers, navigate, getCheatLog, clearViolations, gradeTheoryQuestionAI, violationCount, timeUpTriggeredRef]);
+  }, [assignment?.id, examSubmitted, questions, answers, navigate, getCheatLog, gradeTheoryQuestionAI, violationCount, timeUpTriggeredRef]);
 
   // ============================================
   // LOAD SAVED ANSWERS
@@ -858,12 +829,11 @@ export const StudentExamPortal = () => {
   };
 
   // ============================================
-  // LOAD QUESTIONS - FIXED
+  // LOAD QUESTIONS
   // ============================================
 
   const loadQuestions = useCallback(async (examIdParam: string): Promise<Question[]> => {
     console.log('📚 Loading questions for exam:', examIdParam);
-    setLoadingQuestions(true);
 
     try {
       // Try using the RPC function first (bypasses RLS)
@@ -945,8 +915,6 @@ export const StudentExamPortal = () => {
     } catch (error) {
       console.error('❌ Error loading questions:', error);
       return [];
-    } finally {
-      setLoadingQuestions(false);
     }
   }, []);
 
@@ -998,7 +966,6 @@ export const StudentExamPortal = () => {
       }
 
       setQuestions(shuffledQuestions);
-      setDataLoaded(true);
       dataLoadedRef.current = true;
 
       const { data: userData } = await supabase.auth.getUser();
@@ -1008,7 +975,7 @@ export const StudentExamPortal = () => {
         throw new Error('User not authenticated');
       }
 
-      let { data: assignmentData, error: assignmentError } = await supabase
+      const { data: assignmentData } = await supabase
         .from('exam_assignments')
         .select('*')
         .eq('exam_id', examId)
@@ -1142,7 +1109,7 @@ export const StudentExamPortal = () => {
   };
 
   // ============================================
-  // ANSWER HANDLING - FULL TEXT PRESERVED
+  // ANSWER HANDLING
   // ============================================
 
   const performSave = useCallback(async (questionId: string, questionType: string, answer: string) => {
@@ -1176,7 +1143,6 @@ export const StudentExamPortal = () => {
         console.log('✅ RPC save result:', data);
 
         setSaveStatus(prev => ({ ...prev, [questionId]: 'saved' }));
-        setLastSavedLength(prev => ({ ...prev, [questionId]: length }));
         
         setAnswers(prev => ({
           ...prev,
@@ -1233,7 +1199,6 @@ export const StudentExamPortal = () => {
         }
 
         setSaveStatus(prev => ({ ...prev, [questionId]: 'saved' }));
-        setLastSavedLength(prev => ({ ...prev, [questionId]: length }));
         
         setAnswers(prev => ({
           ...prev,
@@ -1254,7 +1219,6 @@ export const StudentExamPortal = () => {
     } else {
       console.log('📴 Offline mode - saved locally only');
       setSaveStatus(prev => ({ ...prev, [questionId]: 'saved' }));
-      setLastSavedLength(prev => ({ ...prev, [questionId]: length }));
       
       setAnswers(prev => ({
         ...prev,
@@ -1266,7 +1230,7 @@ export const StudentExamPortal = () => {
         },
       }));
     }
-  }, [assignment?.id, isOnline, answers]);
+  }, [assignment?.id, isOnline]);
 
   const debouncedSave = useCallback((questionId: string, questionType: 'MCQ' | 'THEORY', answer: string) => {
     const fullAnswer = answer || '';
@@ -1634,7 +1598,7 @@ export const StudentExamPortal = () => {
           </div>
         </div>
 
-        {/* Question Display - WITH MARKDOWN RENDERER */}
+        {/* Question Display */}
         <div className="question-container">
           <div className="question-header">
             <div className="question-meta">
@@ -1655,12 +1619,11 @@ export const StudentExamPortal = () => {
             </button>
           </div>
 
-          {/* Question text with MarkdownRenderer */}
           <div className="question-text">
             <MarkdownRenderer content={currentQuestion.question_text} />
           </div>
 
-          {/* MCQ Options - WITH MARKDOWN RENDERER */}
+          {/* MCQ Options */}
           {currentQuestion.question_type === 'MCQ' && (
             <div className="options-container">
               {['A', 'B', 'C', 'D'].map((letter) => {
@@ -1685,7 +1648,7 @@ export const StudentExamPortal = () => {
             </div>
           )}
 
-          {/* Theory Answer - FULL TEXT PRESERVED with RPC */}
+          {/* Theory Answer */}
           {currentQuestion.question_type === 'THEORY' && (
             <div className="theory-container">
               <textarea

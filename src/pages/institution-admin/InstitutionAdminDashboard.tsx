@@ -2052,7 +2052,7 @@ export const InstitutionAdminDashboard = () => {
     try {
       const inviteCode = generateInviteCode();
       const fullLink = `${window.location.origin}/accept-invitation?token=${inviteCode}`;
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('invite_links')
         .insert({
           institution_id: institutionId,
@@ -2707,11 +2707,11 @@ export const InstitutionAdminDashboard = () => {
               <div className="info-card">
                 <h4>📊 Credit Usage</h4>
                 <div className="credit-usage-info">
-                  <p><strong>10 MCQs</strong> = 1 Credit</p>
-                  <p><strong>5 Theory Questions</strong> = 1 Credit</p>
+                  <p><strong>10 MCQs/Theory</strong> = 1 Credit</p>
+                  <p><strong>11-15 MCQ/Theory Questions</strong> = 1 Credit</p>
                   <p><strong>Lesson Note</strong> = 1 Credit</p>
                   <p><strong>Lesson Plan</strong> = 1 Credit</p>
-                  <p><strong>Export PDF</strong> = 0.5 Credit</p>
+                  <p><strong>10 AI Remark</strong> = 1 Credit</p>
                 </div>
               </div>
               <div className="info-card">

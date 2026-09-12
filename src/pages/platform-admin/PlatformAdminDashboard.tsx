@@ -367,6 +367,7 @@ export const PlatformAdminDashboard = () => {
     }
 
     try {
+      // ✅ FIXED: properly call the RPC function
       const { error } = await supabase.rpc('grant_institution_credits', {
         p_institution_id: selectedCreditInstitutionId,
         p_amount: manualCreditAmount,

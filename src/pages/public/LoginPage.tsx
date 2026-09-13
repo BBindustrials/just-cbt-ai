@@ -17,16 +17,14 @@ const LoginPage: React.FC = () => {
   const [isEmailConfirmation, setIsEmailConfirmation] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  
-  // Use refs to prevent infinite loops
+
+  // Use ref to prevent infinite redirect loops
   const hasRedirected = useRef(false);
-  const isMounted = useRef(true);
 
   // Check for success message from navigation state
   useEffect(() => {
     if (location.state?.message) {
       setSuccessMessage(location.state.message);
-      // Clear the state after showing
       window.history.replaceState({}, document.title);
     }
   }, [location]);
@@ -38,15 +36,13 @@ const LoginPage: React.FC = () => {
     setError(null);
     setSuccessMessage(null);
     setIsEmailConfirmation(false);
-    // Reset redirect flag when user type changes
     hasRedirected.current = false;
   }, [userType]);
 
-  // Handle redirects based on user type - FIXED with ref to prevent loops
+  // Redirect to separate portals for students & parents
   useEffect(() => {
-    // Only redirect once per user type selection
     if (hasRedirected.current) return;
-    
+
     if (userType === 'student') {
       hasRedirected.current = true;
       navigate('/student/login');
@@ -56,13 +52,9 @@ const LoginPage: React.FC = () => {
     }
   }, [userType, navigate]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
-
+  // ============================================
+  // LOGIN HANDLER
+  // ============================================
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -71,21 +63,23 @@ const LoginPage: React.FC = () => {
     setIsEmailConfirmation(false);
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+      const cleanEmail = email.trim().toLowerCase();
+
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
         password,
       });
 
-      if (error) {
-        // Handle specific error cases
-        if (error.message.includes('Email not confirmed')) {
+      // Handle specific errors
+      if (signInError) {
+        if (signInError.message.includes('Email not confirmed')) {
           setIsEmailConfirmation(true);
           throw new Error('Please verify your email address before logging in. Check your inbox for the confirmation link.');
         }
-        if (error.message.includes('Invalid login credentials')) {
+        if (signInError.message.includes('Invalid login credentials')) {
           throw new Error('Invalid email or password. Please try again.');
         }
-        throw error;
+        throw signInError;
       }
 
       if (!data.user) {
@@ -94,18 +88,15 @@ const LoginPage: React.FC = () => {
 
       console.log('✅ User logged in:', data.user.id);
 
-      // Check if user has a profile
+      // Fetch profile to determine role
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('role')
         .eq('id', data.user.id)
-        .single();
+        .maybeSingle();
 
       if (profileError) {
-        console.error('Profile error:', profileError);
-        // If no profile, redirect to platform admin (default)
-        navigate('/platform-admin');
-        return;
+        console.warn('Profile lookup error:', profileError);
       }
 
       const role = profile?.role;
@@ -129,21 +120,19 @@ const LoginPage: React.FC = () => {
           navigate('/exam');
           break;
         default:
-          // If role is unknown, redirect to platform admin
           navigate('/platform-admin');
       }
     } catch (err: any) {
       console.error('Login error:', err);
-      if (isMounted.current) {
-        setError(err.message || 'Failed to sign in. Please try again.');
-      }
+      setError(err.message || 'Failed to sign in. Please try again.');
     } finally {
-      if (isMounted.current) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   };
 
+  // ============================================
+  // RESEND CONFIRMATION
+  // ============================================
   const resendConfirmation = async () => {
     if (!email) {
       setError('Please enter your email address first');
@@ -155,61 +144,54 @@ const LoginPage: React.FC = () => {
     setSuccessMessage(null);
 
     try {
-      const { error } = await supabase.auth.resend({
+      const { error: resendError } = await supabase.auth.resend({
         type: 'signup',
-        email: email,
+        email: email.trim().toLowerCase(),
       });
 
-      if (error) {
-        throw error;
-      }
+      if (resendError) throw resendError;
 
-      if (isMounted.current) {
-        setSuccessMessage(`✅ Confirmation email resent to ${email}. Please check your inbox.`);
-        setIsEmailConfirmation(false);
-      }
+      setSuccessMessage(`✅ Confirmation email resent to ${email}. Please check your inbox.`);
+      setIsEmailConfirmation(false);
     } catch (err: any) {
-      if (isMounted.current) {
-        setError(err.message || 'Failed to resend confirmation email');
-      }
+      setError(err.message || 'Failed to resend confirmation email');
     } finally {
-      if (isMounted.current) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   };
 
-  const togglePasswordVisibility = () => {
-    setShowPassword(!showPassword);
-  };
+  const togglePasswordVisibility = () => setShowPassword(!showPassword);
 
   const handleUserTypeSelect = (type: UserType) => {
-    // Reset redirect flag before setting new user type
     hasRedirected.current = false;
     setUserType(type);
   };
 
   const goBack = () => {
-    // Reset redirect flag when going back
     hasRedirected.current = false;
     setUserType(null);
   };
 
-  // If student or parent is selected, redirect will happen via useEffect
+  // ============================================
+  // RENDER: LOADING STATE FOR REDIRECT
+  // ============================================
   if (userType === 'student' || userType === 'parent') {
     return (
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-card" style={{ textAlign: 'center', padding: '40px' }}>
-            <div className="spinner" style={{
-              width: '40px',
-              height: '40px',
-              border: '4px solid #e5e7eb',
-              borderTop: '4px solid #0284c7',
-              borderRadius: '50%',
-              animation: 'spin 0.8s linear infinite',
-              margin: '0 auto 16px'
-            }}></div>
+            <div
+              className="spinner"
+              style={{
+                width: '40px',
+                height: '40px',
+                border: '4px solid #e5e7eb',
+                borderTop: '4px solid #0284c7',
+                borderRadius: '50%',
+                animation: 'spin 0.8s linear infinite',
+                margin: '0 auto 16px',
+              }}
+            ></div>
             <p style={{ color: '#475569' }}>Redirecting to {userType} login...</p>
             <style>{`
               @keyframes spin {
@@ -223,13 +205,14 @@ const LoginPage: React.FC = () => {
     );
   }
 
-  // Show role selection screen if no user type selected
+  // ============================================
+  // RENDER: ROLE SELECTION
+  // ============================================
   if (userType === null) {
     return (
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-card role-selection">
-            {/* Header with Logo */}
             <div className="auth-header">
               <div className="login-logo-container">
                 <img src="/logo.png" alt="JustCBT Logo" />
@@ -239,10 +222,7 @@ const LoginPage: React.FC = () => {
             </div>
 
             <div className="role-options">
-              <button
-                className="role-option"
-                onClick={() => handleUserTypeSelect('staff')}
-              >
+              <button className="role-option" onClick={() => handleUserTypeSelect('staff')}>
                 <div className="role-icon">👩‍🏫</div>
                 <div className="role-info">
                   <h3>Admin / Staff</h3>
@@ -251,10 +231,7 @@ const LoginPage: React.FC = () => {
                 <span className="role-arrow">→</span>
               </button>
 
-              <button
-                className="role-option"
-                onClick={() => handleUserTypeSelect('student')}
-              >
+              <button className="role-option" onClick={() => handleUserTypeSelect('student')}>
                 <div className="role-icon">🎓</div>
                 <div className="role-info">
                   <h3>Student</h3>
@@ -263,10 +240,7 @@ const LoginPage: React.FC = () => {
                 <span className="role-arrow">→</span>
               </button>
 
-              <button
-                className="role-option"
-                onClick={() => handleUserTypeSelect('parent')}
-              >
+              <button className="role-option" onClick={() => handleUserTypeSelect('parent')}>
                 <div className="role-icon">👨‍👩‍👧‍👦</div>
                 <div className="role-info">
                   <h3>Parent</h3>
@@ -277,9 +251,7 @@ const LoginPage: React.FC = () => {
             </div>
 
             <div className="auth-footer-links">
-              <Link to="/" className="link-button">
-                ← Back to Home
-              </Link>
+              <Link to="/" className="link-button">← Back to Home</Link>
             </div>
           </div>
         </div>
@@ -287,16 +259,15 @@ const LoginPage: React.FC = () => {
     );
   }
 
-  // Staff/Admin Login Form
+  // ============================================
+  // RENDER: STAFF/ADMIN LOGIN FORM
+  // ============================================
   return (
     <div className="auth-page">
       <div className="auth-container">
         <div className="auth-card">
-          {/* Header */}
           <div className="auth-header">
-            <button className="back-button" onClick={goBack} title="Go back">
-              ←
-            </button>
+            <button className="back-button" onClick={goBack} title="Go back">←</button>
             <div className="login-logo-container">
               <img src="/logo.png" alt="JustCBT Logo" />
             </div>
@@ -304,7 +275,6 @@ const LoginPage: React.FC = () => {
             <p>Sign in with your email and password</p>
           </div>
 
-          {/* Success Message */}
           {successMessage && (
             <div className="alert alert-success" role="alert">
               <span className="alert-icon">✅</span>
@@ -312,7 +282,6 @@ const LoginPage: React.FC = () => {
             </div>
           )}
 
-          {/* Login Form */}
           <form onSubmit={handleLogin} className="auth-form">
             <div className="form-group">
               <label htmlFor="email">Email Address</label>
@@ -376,7 +345,7 @@ const LoginPage: React.FC = () => {
                     fontWeight: '600',
                     cursor: 'pointer',
                     fontSize: '0.9rem',
-                    textDecoration: 'underline'
+                    textDecoration: 'underline',
                   }}
                 >
                   {loading ? 'Sending...' : 'Resend confirmation email'}
@@ -384,19 +353,13 @@ const LoginPage: React.FC = () => {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-full btn-primary"
-            >
+            <button type="submit" disabled={loading} className="btn-full btn-primary">
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
-          {/* Footer */}
           <div className="auth-footer">
-            Don't have an account?{' '}
-            <Link to="/register">Sign up</Link>
+            Don't have an account? <Link to="/register">Sign up</Link>
           </div>
 
           <div className="auth-footer-links">

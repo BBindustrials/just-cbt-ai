@@ -783,8 +783,9 @@ export const TeacherDashboard = () => {
             }}>
               <h3 style={{ margin: '0 0 8px', color: '#0369a1', fontSize: '1rem' }}>💡 AI Credit Rules</h3>
               <ul style={{ margin: 0, paddingLeft: '20px', color: '#0c4a6e', fontSize: '0.9rem' }}>
-                <li><strong>MCQ Exams:</strong> Free to generate and assign. ✅</li>
-                <li><strong>Theory Exams:</strong> Free to generate, but costs <strong>1 credit per student</strong> when assigned (AI grading).</li>
+                <li><strong>Question generations:</strong> 1 credit per generation ✅</li>
+                <li><strong>MCQ Exams:</strong> Free to create and assign to students.</li>
+                <li><strong>Theory Exams:</strong> costs <strong>1 credit per student</strong> when assigned (AI grading).</li>
                 <li><strong>Lesson Notes & Plans:</strong> 1 credit per AI generation.</li>
                 <li><strong>AI Remarks (Compile Results):</strong> 0.1 credit per remark.</li>
               </ul>

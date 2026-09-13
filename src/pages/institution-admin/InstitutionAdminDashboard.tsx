@@ -59,7 +59,7 @@ interface Class {
   code: string;
   category: 'junior' | 'senior';
   stream: string | null;
-  session_id: string | null;
+  academic_session_id: string | null;
   session_name?: string;
   student_count?: number;
   created_at: string;
@@ -886,12 +886,13 @@ export const InstitutionAdminDashboard = () => {
     try {
       const { data, error } = await supabase
         .from('classes')
-        .select(`*, academic_sessions!inner(name)`)
+        .select(`*, academic_sessions!classes_session_id_fkey(name)`)
         .eq('institution_id', institutionId)
         .order('name', { ascending: true });
       if (error) throw error;
       const mappedClasses = (data || []).map((cls: any) => ({
         ...cls,
+        session_id: cls.session_id,
         session_name: cls.academic_sessions?.name,
         student_count: 0,
       }));
@@ -1092,6 +1093,7 @@ export const InstitutionAdminDashboard = () => {
         .from('teacher_courses')
         .select(`*, profiles!teacher_id(first_name, last_name), courses!course_id(code, title)`)
         .eq('academic_session_id', selectedSessionId);
+      if (error) throw error;
       if (error) throw error;
       const mapped = (data || []).map((tc: any) => ({
         ...tc,

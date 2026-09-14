@@ -68,9 +68,17 @@ interface Message {
   text: string;
 }
 
-// Credit costs
-const CREDIT_COST_PER_THEORY_STUDENT = 1; // 1 credit per student for theory
-const CREDIT_COST_MCQ = 0; // MCQ is FREE
+interface LessonNoteInsert {
+  institution_id: string;
+  created_by: string;
+  title: string;
+  topic: string;
+  content: string;
+  duration_minutes: number | null;
+  ai_generated: boolean;
+  generation_config: any;
+  is_published: boolean;
+}
 
 // ============================================
 // MAIN COMPONENT
@@ -83,7 +91,7 @@ export const TeacherDashboard = () => {
   const isLecturer = userRole === 'lecturer';
   const roleLabel = isTeacher ? 'Teacher' : 'Lecturer';
   
-  // Refs for accessing child methods (credits)
+  // Refs for accessing child methods (credits + refresh)
   const lessonNoteManagerRef = useRef<LessonNoteManagerRef>(null);
   const lessonPlanManagerRef = useRef<LessonPlanManagerRef>(null);
   
@@ -146,7 +154,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // LOAD SCHOOL SETTINGS
   // ============================================
-
   const loadSchoolSettings = useCallback(async (instId: string) => {
     if (!instId) return;
     
@@ -185,7 +192,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // LOAD INSTITUTION
   // ============================================
-
   const loadInstitution = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -214,7 +220,6 @@ export const TeacherDashboard = () => {
         
         setInstitution(inst);
         await loadSchoolSettings(profile.institution_id);
-        // Load credit balance for this institution
         const { data: creditData } = await supabase
           .from('credits')
           .select('balance')
@@ -230,7 +235,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // LOAD ASSIGNMENTS
   // ============================================
-
   const loadAssignments = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -322,7 +326,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // LOAD STUDENTS
   // ============================================
-
   const loadStudents = useCallback(async () => {
     if (!user?.id || assignments.length === 0) {
       setStudents([]);
@@ -475,7 +478,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // FILTER STUDENTS
   // ============================================
-
   useEffect(() => {
     let filtered = students;
     if (selectedClass !== 'all') {
@@ -495,7 +497,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // HELPERS
   // ============================================
-
   const showMessage = (type: Message['type'], text: string) => {
     setMessage({ type, text });
     setTimeout(() => setMessage(null), 5000);
@@ -522,7 +523,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // AI GENERATION
   // ============================================
-
   const handleGenerate = async () => {
     if (!genConfig.topic) {
       showMessage('error', 'Please enter a topic');
@@ -532,18 +532,6 @@ export const TeacherDashboard = () => {
       showMessage('error', 'Please enter a class/level');
       return;
     }
-
-    // ============================================
-    // CREDIT LOGIC:
-    // - MCQ generation: FREE (0 credits)
-    // - Theory generation: FREE to generate, but will cost 1 credit
-    //   per student AT ASSIGNMENT TIME.
-    // - Lesson Note / Lesson Plan: 1 credit (handled in LessonNoteManager/LessonPlanManager refs)
-    // ============================================
-    // For lesson_note / lesson_plan, we don't charge here because those
-    // have their own managers that already handle credits.
-    // For mcq / theory, we only charge at ASSIGNMENT time (in ExamManager).
-    // So generation itself is free.
 
     setGenerating(true);
     setGeneratedContent(null);
@@ -578,12 +566,12 @@ export const TeacherDashboard = () => {
   };
 
   const handleSaveGenerated = async () => {
-    if (!generatedContent || !institution) return;
+    if (!generatedContent || !institution || !user?.id) return;
     
     try {
-      const insertData: any = {
+      const insertData: LessonNoteInsert = {
         institution_id: institution.id,
-        created_by: user?.id,
+        created_by: user.id,
         title: `${generationType === 'lesson_note' ? 'Lesson Note' : 
                 generationType === 'lesson_plan' ? 'Lesson Plan' :
                 generationType === 'mcq' ? 'MCQ Questions' : 'Theory Questions'}: ${genConfig.topic}`,
@@ -593,8 +581,6 @@ export const TeacherDashboard = () => {
         ai_generated: true,
         generation_config: genConfig,
         is_published: false,
-        // Store the credit cost so ExamManager knows how much to charge per student
-        credit_cost_per_student: generationType === 'theory' ? CREDIT_COST_PER_THEORY_STUDENT : 0,
       };
 
       const { error } = await supabase
@@ -602,11 +588,23 @@ export const TeacherDashboard = () => {
         .insert(insertData);
       
       if (error) throw error;
-      showMessage('success', 'Saved successfully!');
+
+      showMessage('success', '✅ Saved successfully!');
+      
+      // ============================================
+      // ✅ AUTO-REFRESH THE CHILD LIST
+      // ============================================
+      if (generationType === 'lesson_note') {
+        await lessonNoteManagerRef.current?.refreshNotes();
+      } else if (generationType === 'lesson_plan') {
+        await lessonPlanManagerRef.current?.refreshPlans();
+      }
+
       setShowGenerateModal(false);
       setShowGeneratedPreview(false);
       setGeneratedContent(null);
     } catch (error: any) {
+      console.error('Save error:', error);
       showMessage('error', `Failed to save: ${error.message}`);
     }
   };
@@ -614,7 +612,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // NAVIGATION HELPERS
   // ============================================
-
   const navigateToForm = (type: string) => {
     navigate(`/teacher/forms/${type}`);
   };
@@ -638,7 +635,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // LOGOUT HANDLER
   // ============================================
-
   const handleLogout = async () => {
     await signOut();
     navigate('/login');
@@ -647,7 +643,6 @@ export const TeacherDashboard = () => {
   // ============================================
   // RENDER
   // ============================================
-
   if (loading) {
     return (
       <div className="teacher-dashboard-loading">
@@ -662,7 +657,7 @@ export const TeacherDashboard = () => {
   return (
     <div className="teacher-dashboard">
       <div className="dashboard-container">
-        {/* ============ HEADER WITH SCHOOL BRANDING & LOGOUT ============ */}
+        {/* HEADER */}
         <div className="dashboard-header">
           <div className="dashboard-header-left">
             {schoolSettings?.logo_url ? (
@@ -690,7 +685,6 @@ export const TeacherDashboard = () => {
             </div>
           </div>
           <div className="user-info">
-            {/* Credit Balance Badge */}
             <span style={{
               padding: '6px 14px',
               background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
@@ -722,7 +716,7 @@ export const TeacherDashboard = () => {
           </div>
         </div>
 
-        {/* ============ MESSAGE ============ */}
+        {/* MESSAGE */}
         {message && (
           <div className={`alert alert-${message.type}`}>
             {message.text}
@@ -730,7 +724,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============ QUICK STATS ============ */}
+        {/* QUICK STATS */}
         <div className="quick-stats" style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
@@ -755,7 +749,7 @@ export const TeacherDashboard = () => {
           </div>
         </div>
 
-        {/* ============ TAB NAVIGATION ============ */}
+        {/* TAB NAVIGATION */}
         <div className="tab-navigation">
           <button className={`tab-btn ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>📊 Overview</button>
           <button className={`tab-btn ${activeTab === 'class-students' ? 'active' : ''}`} onClick={() => setActiveTab('class-students')}>👨‍🎓 Classes & Students</button>
@@ -766,14 +760,11 @@ export const TeacherDashboard = () => {
           <button className={`tab-btn ${activeTab === 'grade-exam' ? 'active' : ''}`} onClick={() => setActiveTab('grade-exam')}>📊 Grade & Results</button>
         </div>
 
-        {/* ============================================================ */}
         {/* OVERVIEW TAB */}
-        {/* ============================================================ */}
         {activeTab === 'overview' && (
           <div className="dashboard-section">
             <h2>📊 Overview</h2>
             
-            {/* Credit Rule Notice */}
             <div style={{
               padding: '16px 20px',
               background: 'linear-gradient(135deg, #f0f9ff, #e0f2fe)',
@@ -791,7 +782,6 @@ export const TeacherDashboard = () => {
               </ul>
             </div>
 
-            {/* Quick Actions */}
             <div className="quick-actions" style={{ marginBottom: '24px' }}>
               <h3>🚀 Quick Actions</h3>
               <div className="action-grid" style={{
@@ -826,7 +816,6 @@ export const TeacherDashboard = () => {
               </div>
             </div>
 
-            {/* Assignments List */}
             {assignments.length > 0 && (
               <div className="assignments-list" style={{ marginBottom: '16px' }}>
                 <h3>Your {isTeacher ? 'Classes & Subjects' : 'Courses'}</h3>
@@ -851,7 +840,6 @@ export const TeacherDashboard = () => {
               </div>
             )}
 
-            {/* Subjects */}
             {subjects.length > 0 && (
               <div className="subjects-list" style={{ marginBottom: '16px' }}>
                 <h3>📚 Your Subjects</h3>
@@ -871,7 +859,6 @@ export const TeacherDashboard = () => {
               </div>
             )}
 
-            {/* Classes */}
             {uniqueClasses.length > 0 && (
               <div className="classes-list">
                 <h3>🏫 Your Classes</h3>
@@ -893,9 +880,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* CLASSES & STUDENTS TAB */}
-        {/* ============================================================ */}
         {activeTab === 'class-students' && (
           <div className="dashboard-section">
             <h2>👨‍🎓 Classes & Students</h2>
@@ -969,9 +954,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* QUESTION BANK TAB */}
-        {/* ============================================================ */}
         {activeTab === 'question-bank' && (
           <div className="dashboard-section full-width">
             <div className="section-header-actions" style={{
@@ -1039,9 +1022,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* LESSON NOTES TAB */}
-        {/* ============================================================ */}
         {activeTab === 'lesson-notes' && (
           <div className="dashboard-section full-width">
             <div className="section-header-actions" style={{
@@ -1098,9 +1079,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* LESSON PLANS TAB */}
-        {/* ============================================================ */}
         {activeTab === 'lesson-plans' && (
           <div className="dashboard-section full-width">
             <div className="section-header-actions" style={{
@@ -1156,9 +1135,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* CREATE EXAM TAB (Credit deduction for theory happens in ExamManager) */}
-        {/* ============================================================ */}
+        {/* CREATE EXAM TAB */}
         {activeTab === 'create-exam' && (
           <div className="dashboard-section">
             {institution && (
@@ -1172,9 +1149,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* GRADE EXAM TAB */}
-        {/* ============================================================ */}
         {activeTab === 'grade-exam' && (
           <div className="dashboard-section full-width">
             <div className="grade-header" style={{ 
@@ -1285,9 +1260,7 @@ export const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* ============================================================ */}
         {/* GENERATE MODAL */}
-        {/* ============================================================ */}
         {showGenerateModal && (
           <div className="modal-overlay" onClick={() => setShowGenerateModal(false)}>
             <div className="modal-content generate-modal" onClick={(e) => e.stopPropagation()} style={{
@@ -1312,7 +1285,6 @@ export const TeacherDashboard = () => {
                 padding: '20px 24px',
                 flex: 1
               }}>
-                {/* Credit Info Box */}
                 <div style={{
                   padding: '12px 16px',
                   background: generationType === 'mcq' ? '#dcfce7' : generationType === 'theory' ? '#f0f9ff' : '#fef3c7',

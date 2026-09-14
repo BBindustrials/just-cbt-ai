@@ -45,6 +45,7 @@ export interface LessonPlanManagerRef {
   deductCredits: (amount: number, description: string) => Promise<boolean>;
   checkCredits: (amount: number) => Promise<boolean>;
   refreshCreditBalance: () => Promise<void>;
+  refreshPlans: () => Promise<void>;  // ⬅️ ADD
 }
 
 const CREDIT_COST_PER_GENERATION = 1;
@@ -314,6 +315,7 @@ export const LessonPlanManager = forwardRef<LessonPlanManagerRef, LessonPlanMana
       deductCredits,
       checkCredits,
       refreshCreditBalance: loadCreditBalance,
+      refreshPlans: loadPlans,  // ⬅️ ADD
     }));
 
     // ============================================

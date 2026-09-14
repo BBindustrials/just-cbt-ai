@@ -39,9 +39,10 @@ const ProtectedRoute: React.FC<{
   children: React.ReactNode;
   allowedRoles?: string[];
 }> = ({ children, allowedRoles }) => {
-  const { user, loading, userRole } = useAuth();
-  
-  if (loading) {
+  const { user, loading, userRole, authReady } = useAuth(); // ✅ Use authReady
+
+  // ⏳ Still loading the initial session
+  if (loading || !authReady) {
     return (
       <div style={{ 
         display: 'flex', 
@@ -68,20 +69,23 @@ const ProtectedRoute: React.FC<{
     );
   }
 
+  // ❌ No user → redirect to login
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
+  // ✅ No role restrictions → allow
   if (!allowedRoles || allowedRoles.length === 0) {
     return <>{children}</>;
   }
 
+  // ❌ Role mismatch → redirect
   const hasRequiredRole = userRole && allowedRoles.includes(userRole);
-  
   if (!hasRequiredRole) {
     return <Navigate to="/login" replace />;
   }
 
+  // ✅ All good
   return <>{children}</>;
 };
 

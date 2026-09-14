@@ -9,6 +9,8 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   userRole: string | null;
   userProfile: any | null;
+  // ✅ NEW: A flag to indicate that profile loading is complete after sign-in
+  authReady: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,6 +25,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<any | null>(null);
+  // ✅ NEW
+  const [authReady, setAuthReady] = useState(false);
 
   // ============================================
   // FETCH PROFILE
@@ -38,7 +42,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       if (error) {
         console.error('❌ Error fetching user profile:', error);
-        // Fallback: fetch from auth metadata
         const { data: { user: authUser } } = await supabase.auth.getUser();
         const fallbackRole = authUser?.user_metadata?.role || null;
         setUserRole(fallbackRole);
@@ -56,7 +59,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []);
 
   // ============================================
-  // AUTH STATE LISTENER (SINGLE SOURCE OF TRUTH)
+  // AUTH STATE LISTENER
   // ============================================
   useEffect(() => {
     let mounted = true;
@@ -73,18 +76,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         await fetchUserProfile(initialSession.user.id);
       }
 
-      // ✅ Only set loading to false AFTER the profile is fetched
-      if (mounted) setLoading(false);
+      if (mounted) {
+        setLoading(false);
+        setAuthReady(true); // ✅
+      }
     });
 
     // 2. Listen for auth changes
     const { data: listener } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
         if (!mounted) return;
-
         console.log('🔄 Auth event:', event);
 
-        // Only handle events that matter
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           setSession(newSession);
           setUser(newSession?.user ?? null);
@@ -92,21 +95,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           if (newSession?.user) {
             await fetchUserProfile(newSession.user.id);
           }
+          setAuthReady(true); // ✅
         } else if (event === 'SIGNED_OUT') {
           setSession(null);
           setUser(null);
           setUserProfile(null);
           setUserRole(null);
+          setAuthReady(false); // ✅
         } else if (event === 'USER_UPDATED') {
           setUser(newSession?.user ?? null);
         }
 
-        // ✅ Ensure loading is off after handling events
         setLoading(false);
       }
     );
 
-    // 3. Cleanup
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
@@ -124,6 +127,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setSession(null);
       setUserProfile(null);
       setUserRole(null);
+      setAuthReady(false); // ✅
     }
   };
 
@@ -134,6 +138,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     signOut,
     userRole,
     userProfile,
+    authReady, // ✅ Expose it
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

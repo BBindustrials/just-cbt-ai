@@ -61,16 +61,15 @@ const LoginPage: React.FC = () => {
     setError(null);
     setSuccessMessage(null);
     setIsEmailConfirmation(false);
-
+  
     try {
       const cleanEmail = email.trim().toLowerCase();
-
+  
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
-
-      // Handle specific errors
+  
       if (signInError) {
         if (signInError.message.includes('Email not confirmed')) {
           setIsEmailConfirmation(true);
@@ -81,46 +80,53 @@ const LoginPage: React.FC = () => {
         }
         throw signInError;
       }
-
+  
       if (!data.user) {
         throw new Error('No user data returned');
       }
-
+  
       console.log('✅ User logged in:', data.user.id);
-
+  
+      // ============================================
+      // ✅ FIX: Wait for session to be fully persisted
+      // ============================================
+      // Small delay to ensure onAuthStateChange has fired and
+      // AuthContext has updated user + role.
+      await new Promise(resolve => setTimeout(resolve, 500));
+  
       // Fetch profile to determine role
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('role')
         .eq('id', data.user.id)
         .maybeSingle();
-
+  
       if (profileError) {
         console.warn('Profile lookup error:', profileError);
       }
-
+  
       const role = profile?.role;
       console.log('👤 User role:', role);
-
+  
       // Redirect based on role
       switch (role) {
         case 'platform_admin':
-          navigate('/platform-admin');
+          navigate('/platform-admin', { replace: true });
           break;
         case 'institution_admin':
-          navigate('/institution-admin');
+          navigate('/institution-admin', { replace: true });
           break;
         case 'teacher':
-          navigate('/teacher');
+          navigate('/teacher', { replace: true });
           break;
         case 'lecturer':
-          navigate('/lecturer');
+          navigate('/lecturer', { replace: true });
           break;
         case 'student':
-          navigate('/exam');
+          navigate('/exam', { replace: true });
           break;
         default:
-          navigate('/platform-admin');
+          navigate('/platform-admin', { replace: true });
       }
     } catch (err: any) {
       console.error('Login error:', err);

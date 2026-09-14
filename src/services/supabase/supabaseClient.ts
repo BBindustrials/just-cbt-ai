@@ -1,26 +1,45 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl: string = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey: string = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const supabaseServiceKey: string = import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseServiceKey = import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing Supabase environment variables');
+  console.error('❌ Missing Supabase environment variables');
 }
 
-// Public client (for regular operations)
+// ============================================
+// MAIN CLIENT — Used for auth & most queries
+// ============================================
+// This is the client that MANAGES the user session.
+// It uses the default storage key (`sb-<project-ref>-auth-token`).
 export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    persistSession: true,
     autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+    // Uses the default storage key — DO NOT change this
   },
 });
 
-// Admin client (for bypassing rate limits)
-// Only use this in protected admin routes
+// ============================================
+// ADMIN CLIENT — Bypasses RLS for admin ops
+// ============================================
+// This client is used ONLY for admin operations like:
+//   - supabaseAdmin.auth.admin.createUser()
+//   - supabaseAdmin.auth.admin.updateUserById()
+//   - Deleting users, resetting passwords
+//
+// ⚠️ It must NOT interfere with the user session.
+// We prevent that with:
+//   - persistSession: false → no session storage
+//   - autoRefreshToken: false → no refresh timer
+//   - storageKey: unique → no collision with the main client
 export const supabaseAdmin: SupabaseClient = createClient(supabaseUrl, supabaseServiceKey, {
   auth: {
     autoRefreshToken: false,
     persistSession: false,
+    detectSessionInUrl: false,
+    storageKey: 'sb-admin-auth-token', // ⬅️ Critical: unique key
   },
 });

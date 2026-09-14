@@ -24,20 +24,46 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ type: string; text: string } | null>(null);
   const [filterClass, setFilterClass] = useState<string>('all');
-  const [classes, setClasses] = useState<string[]>([]);
+  const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+
+  // ============================================
+  // LOAD CLASSES (institution-scoped)
+  // ============================================
+  const loadClasses = useCallback(async () => {
+    if (!institutionId) return;
+    try {
+      const { data, error } = await supabase
+        .from('classes')
+        .select('id, name')
+        .eq('institution_id', institutionId)
+        .order('name', { ascending: true });
+
+      if (error) {
+        console.error('Error loading classes:', error);
+        return;
+      }
+      setClasses(data || []);
+    } catch (error) {
+      console.error('Error loading classes:', error);
+    }
+  }, [institutionId]);
 
   // ============================================
   // LOAD STUDENTS (institution-scoped)
   // ============================================
   const loadStudents = useCallback(async () => {
     if (!institutionId) {
+      console.warn('⚠️ No institutionId provided to StudentCredentials');
       setMessage({ type: 'error', text: 'No institution context found.' });
       setLoading(false);
       return;
     }
 
     setLoading(true);
+    setMessage(null);
+
     try {
+      // ✅ REMOVED the nested classes join — fetch students only
       const { data, error } = await supabase
         .from('students')
         .select(`
@@ -49,14 +75,21 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
           temp_password,
           is_active,
           class_id,
-          profile_id,
-          classes!left(name)
+          profile_id
         `)
-        .eq('institution_id', institutionId) // 🔒 Institution scoping
-        .eq('student_type', 'secondary')
+        .eq('institution_id', institutionId)
         .order('student_id', { ascending: true });
 
-      if (error) throw error;
+      if (error) {
+        console.error('❌ Error loading students:', error);
+        setMessage({ type: 'error', text: `Failed to load students: ${error.message}` });
+        setStudents([]);
+        return;
+      }
+
+      // Build class name map from the already-loaded classes
+      const classMap = new Map<string, string>();
+      classes.forEach(c => classMap.set(c.id, c.name));
 
       const mapped: StudentCredential[] = (data || []).map((s: any) => ({
         id: s.id,
@@ -66,47 +99,42 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
         email: s.email || 'Not set',
         password: s.temp_password || null,
         is_active: s.is_active,
-        class_name: s.classes?.name || null,
+        class_name: s.class_id ? classMap.get(s.class_id) || null : null,
         account_status: s.profile_id ? '✅ Active' : '❌ No Account',
       }));
 
+      console.log(`✅ Loaded ${mapped.length} students`);
       setStudents(mapped);
     } catch (error: any) {
-      console.error('Error loading students:', error);
+      console.error('❌ Unexpected error loading students:', error);
       setMessage({ type: 'error', text: 'Failed to load student credentials.' });
+      setStudents([]);
     } finally {
       setLoading(false);
     }
-  }, [institutionId]);
-
-  // ============================================
-  // LOAD CLASSES (institution-scoped)
-  // ============================================
-  const loadClasses = useCallback(async () => {
-    if (!institutionId) return;
-    try {
-      const { data, error } = await supabase
-        .from('classes')
-        .select('name')
-        .eq('institution_id', institutionId) // 🔒 Institution scoping
-        .order('name', { ascending: true });
-
-      if (error) throw error;
-      setClasses(data?.map(c => c.name) || []);
-    } catch (error) {
-      console.error('Error loading classes:', error);
-    }
-  }, [institutionId]);
+  }, [institutionId, classes]);
 
   // ============================================
   // INIT
   // ============================================
   useEffect(() => {
-    if (institutionId) {
+    const init = async () => {
+      if (!institutionId) {
+        setLoading(false);
+        return;
+      }
+      await loadClasses();
+      // loadStudents will use classes state to map names
+    };
+    init();
+  }, [institutionId, loadClasses]);
+
+  // Reload students after classes are loaded (so class_name mapping works)
+  useEffect(() => {
+    if (institutionId && classes.length >= 0) {
       loadStudents();
-      loadClasses();
     }
-  }, [institutionId, loadStudents, loadClasses]);
+  }, [institutionId, classes, loadStudents]);
 
   // ============================================
   // GENERATE ALL ACCOUNTS
@@ -117,12 +145,10 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
 
     setLoading(true);
     try {
-      // Get all secondary students without profile_id, scoped to institution
       const { data: studentsWithoutAccounts, error: fetchError } = await supabase
         .from('students')
         .select('id, student_id, first_name, last_name, institution_id')
-        .eq('institution_id', institutionId) // 🔒 Institution scoping
-        .eq('student_type', 'secondary')
+        .eq('institution_id', institutionId)
         .is('profile_id', null)
         .eq('is_active', true);
 
@@ -134,7 +160,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
         return;
       }
 
-      // Get institution abbreviation for email domain (optional)
       const { data: instData } = await supabase
         .from('institutions')
         .select('abbreviation')
@@ -152,7 +177,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
           const email = `${student.first_name.toLowerCase()}.${student.last_name.toLowerCase()}.${randomSuffix}@${abbr}.justcbt.com`;
           const password = `${student.last_name}${Math.floor(1000 + Math.random() * 9000)}!`;
 
-          // Try admin API first (creates user without email confirmation)
           let userId: string | null = null;
           const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
             email,
@@ -167,9 +191,8 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
           });
 
           if (authError) {
-            console.warn(`Admin API failed for ${student.student_id}, trying signUp fallback:`, authError.message);
+            console.warn(`Admin API failed for ${student.student_id}, trying signUp:`, authError.message);
 
-            // Fallback: regular signup
             const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
               email,
               password,
@@ -200,7 +223,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
             continue;
           }
 
-          // Update student record
           const { error: updateError } = await supabase
             .from('students')
             .update({
@@ -209,7 +231,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
               temp_password: password,
             })
             .eq('id', student.id)
-            .eq('institution_id', institutionId); // 🔒 Extra safety
+            .eq('institution_id', institutionId);
 
           if (updateError) {
             errorCount++;
@@ -217,7 +239,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
             continue;
           }
 
-          // Create profile (check if exists first)
           const { data: existingProfile } = await supabase
             .from('profiles')
             .select('id')
@@ -266,7 +287,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
   };
 
   // ============================================
-  // RESET PASSWORD (institution-scoped)
+  // RESET PASSWORD
   // ============================================
   const handleResetPassword = async (studentId: string) => {
     if (!institutionId) return;
@@ -277,7 +298,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
         .from('students')
         .select('id, first_name, last_name, profile_id, student_id')
         .eq('student_id', studentId)
-        .eq('institution_id', institutionId) // 🔒 Institution scoping
+        .eq('institution_id', institutionId)
         .single();
 
       if (studentError || !student) {
@@ -292,7 +313,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
 
       const newPassword = `${student.last_name}${Math.floor(1000 + Math.random() * 9000)}!`;
 
-      // Try to update auth password
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
         student.profile_id,
         { password: newPassword }
@@ -300,7 +320,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
 
       if (updateError) {
         console.warn('Auth update failed:', updateError.message);
-        // Still update the temp_password in the students table
         await supabase
           .from('students')
           .update({ temp_password: newPassword })
@@ -326,9 +345,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
 
       try {
         await navigator.clipboard.writeText(newPassword);
-      } catch (err) {
-        // Ignore clipboard errors
-      }
+      } catch (err) {}
 
       await loadStudents();
     } catch (error: any) {
@@ -455,7 +472,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({ institut
         >
           <option value="all">All Classes</option>
           {classes.map(cls => (
-            <option key={cls} value={cls}>{cls}</option>
+            <option key={cls.id} value={cls.name}>{cls.name}</option>
           ))}
         </select>
         <span className="student-count">{filteredStudents.length} students</span>

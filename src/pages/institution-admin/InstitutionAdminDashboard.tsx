@@ -2950,11 +2950,11 @@ export const InstitutionAdminDashboard = () => {
         )}
 
         {/* CREDENTIALS TAB */}
-        {activeTab === 'credentials' && (
+        {activeTab === 'credentials' && institutionId && (
           <div className="dashboard-section full-width">
-            <StudentCredentials />
-          </div>
-        )}
+            <StudentCredentials institutionId={institutionId} />
+        </div>
+      )}
 
         {/* RESULT TEMPLATES TAB */}
         {activeTab === 'result-templates' && (

@@ -474,7 +474,7 @@ export const InstitutionAdminDashboard = () => {
           currency: data.currency || '₦',
         });
         if (data.logo_url) {
-          setLogoPreview(data.logo_url);
+          setLogoPreview(data.logo_url + `?t=${Date.now()}`);
         }
       } else {
         const { data: newData, error: createError } = await supabase
@@ -606,7 +606,7 @@ export const InstitutionAdminDashboard = () => {
       }
       const { error: uploadError } = await supabase.storage
         .from('school-assets')
-        .upload(filePath, logoFile, { upsert: true });
+        .upload(filePath, logoFile, { upsert: true, contentType: logoFile.type });
       if (uploadError) {
         console.error('Logo upload error:', uploadError);
         setLogoError('Failed to upload logo. Please try again.');
@@ -615,7 +615,7 @@ export const InstitutionAdminDashboard = () => {
       const { data: { publicUrl } } = supabase.storage
         .from('school-assets')
         .getPublicUrl(filePath);
-      return publicUrl;
+        return publicUrl + `?t=${Date.now()}`;
     } catch (error) {
       console.error('Error uploading logo:', error);
       setLogoError('An error occurred during upload.');

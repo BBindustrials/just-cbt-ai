@@ -6,18 +6,32 @@ interface UseAntiCheatOptions {
   onLock?: () => void;
   autoSubmitOnViolation?: boolean;
   severityThreshold?: 'low' | 'medium' | 'high' | 'critical';
-  enableFullscreen?: boolean; // Default: true
+  enableFullscreen?: boolean; // Kept for API compatibility
 }
 
+/**
+ * Thin hook around the AntiCheatService singleton.
+ *
+ * IMPORTANT: The service no longer installs its own browser listeners
+ * (keydown, contextmenu, blur, visibilitychange, fullscreenchange).
+ * The exam component (StudentExamPortal) owns those directly so that
+ * every security event flows through `recordViolation`, which is the
+ * single source of truth for the violation counter and auto-submit.
+ *
+ * This hook only:
+ *   - exposes logCheatEvent / getCheatLog for the component to call
+ *   - exposes lockExam / isExamLocked for manual lock
+ *   - exposes reset for cleanup
+ */
 export const useAntiCheat = (options: UseAntiCheatOptions = {}) => {
   const [isLocked, setIsLocked] = useState(false);
   const [violations, setViolations] = useState<any[]>([]);
   const serviceRef = useRef<AntiCheatService>(antiCheatService);
-  const fullscreenEnforced = useRef(false);
   const listenersSetup = useRef(false);
   const isMounted = useRef(true);
 
-  // Configure service
+  // Configure service thresholds / autoSubmit — these still matter
+  // if the component ever calls `service.lock()` from `recordViolation`.
   useEffect(() => {
     if (options.autoSubmitOnViolation !== undefined) {
       serviceRef.current.configure({
@@ -29,20 +43,28 @@ export const useAntiCheat = (options: UseAntiCheatOptions = {}) => {
         severityThreshold: options.severityThreshold,
       });
     }
+    // Explicitly disable the service's own browser listeners.
+    // The exam component owns them all.
+    serviceRef.current.configure({
+      blockDevTools: false,
+      blockContextMenu: false,
+      blockKeyboardShortcuts: false,
+      blockTabSwitch: false,
+      blockScreenCapture: false,
+      fullscreenRequired: false,
+    });
   }, [options.autoSubmitOnViolation, options.severityThreshold]);
 
-  // Setup event listeners - ONLY ONCE
+  // Subscribe to the service's event bus (violation / lock).
+  // We do NOT call enforceAntiCheat() — the component handles enforcement.
   useEffect(() => {
-    // Prevent multiple setups
     if (listenersSetup.current) return;
     listenersSetup.current = true;
     isMounted.current = true;
 
-    console.log('🔒 Setting up anti-cheat listeners');
-
     const onViolation = (event: any) => {
       if (!isMounted.current) return;
-      setViolations(prev => [...prev, event]);
+      setViolations((prev) => [...prev, event]);
       if (options.onViolation) {
         options.onViolation(event);
       }
@@ -59,34 +81,25 @@ export const useAntiCheat = (options: UseAntiCheatOptions = {}) => {
     serviceRef.current.on('violation', onViolation);
     serviceRef.current.on('lock', onLock);
 
-    // Enforce anti-cheat (block shortcuts, copy/paste, etc.)
-    serviceRef.current.enforceAntiCheat();
+    // NOTE: We intentionally do NOT call enforceAntiCheat() here.
+    // The exam component installs its own listeners and calls
+    // recordViolation() directly so the violation counter stays in sync.
 
     return () => {
       isMounted.current = false;
-      console.log('🔓 Cleaning up anti-cheat listeners');
       serviceRef.current.off('violation', onViolation);
       serviceRef.current.off('lock', onLock);
-      serviceRef.current.cleanup();
+      // Do NOT call cleanup() — it would tear down listeners we never installed.
       listenersSetup.current = false;
     };
-  }, []); // Empty dependency array - runs only once
-
-  // Force fullscreen function (can be called from component with user gesture)
-  const forceFullscreen = useCallback(async () => {
-    try {
-      await serviceRef.current.forceFullscreen();
-      fullscreenEnforced.current = true;
-      return true;
-    } catch (error) {
-      console.warn('Fullscreen could not be enforced:', error);
-      return false;
-    }
   }, []);
 
-  const logCheatEvent = useCallback((type: string, details: any, severity?: 'low' | 'medium' | 'high' | 'critical') => {
-    return serviceRef.current.logCheatEvent(type, details, severity);
-  }, []);
+  const logCheatEvent = useCallback(
+    (type: string, details: any, severity?: 'low' | 'medium' | 'high' | 'critical') => {
+      return serviceRef.current.logCheatEvent(type, details, severity);
+    },
+    []
+  );
 
   const getCheatLog = useCallback(() => {
     return serviceRef.current.getCheatLog();
@@ -105,6 +118,17 @@ export const useAntiCheat = (options: UseAntiCheatOptions = {}) => {
 
   const isExamLocked = useCallback(() => {
     return serviceRef.current.isExamLocked();
+  }, []);
+
+  // Kept for API compatibility — not required by the component anymore.
+  const forceFullscreen = useCallback(async () => {
+    try {
+      await serviceRef.current.forceFullscreen();
+      return true;
+    } catch (error) {
+      console.warn('Fullscreen could not be enforced:', error);
+      return false;
+    }
   }, []);
 
   return {

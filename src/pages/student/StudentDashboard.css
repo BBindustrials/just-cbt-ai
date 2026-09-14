@@ -1007,3 +1007,29 @@
   flex-shrink: 0;
   background: white;
 }
+.theory-input {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  resize: vertical;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theory-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.theory-input::placeholder {
+  color: #9ca3af;
+}

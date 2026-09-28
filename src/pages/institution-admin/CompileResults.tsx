@@ -1394,6 +1394,28 @@ const ReportCardModal = ({
 // ============================================
 // BUILD REPORT CARD HTML
 // ============================================
+//
+// Renders one of three layouts depending on `term`:
+//   - 'first'  → single-column score sheet (Term 1 only)
+//   - 'second' → single-column score sheet (Term 2 only)
+//   - 'third'  → 3-term cumulative table with T1 | T2 | T3 | Avg | Grade
+//
+// `historicalTerms` is optional. When present, it must contain the
+// T1 and T2 totals per subject so the third-term card can render them.
+// Pass it from CompileResults when you want a full session report.
+//
+// Example:
+//   buildReportCardHTML(student, session, 'third', classInfo, template, settings, {
+//     term1: { 'math-uuid': 78, 'eng-uuid': 65, ... },
+//     term2: { 'math-uuid': 82, 'eng-uuid': 70, ... },
+//   })
+//
+// ============================================
+
+interface HistoricalTerms {
+  term1?: Record<string, number>; // subject_id -> total_score
+  term2?: Record<string, number>;
+}
 
 const buildReportCardHTML = (
   student: CompiledResult,
@@ -1401,7 +1423,8 @@ const buildReportCardHTML = (
   term: string,
   classInfo: any,
   template: Template | null,
-  schoolSettings: SchoolSettings | null
+  schoolSettings: SchoolSettings | null,
+  historicalTerms?: HistoricalTerms
 ): string => {
   const primaryColor = template?.theme?.primaryColor || '#1a365d';
   const fontFamily = template?.theme?.fontFamily || 'Times New Roman';
@@ -1410,6 +1433,38 @@ const buildReportCardHTML = (
   const examSplitEnabled = template?.ca_config?.examSplitEnabled || false;
   const examMcqWeight = template?.ca_config?.examMcqWeight || 0;
   const examTheoryWeight = template?.ca_config?.examTheoryWeight || 0;
+
+  const isThirdTerm = term === 'third';
+  const termLabel =
+    term === 'first' ? 'First Term'
+    : term === 'second' ? 'Second Term'
+    : term === 'third' ? 'Third Term'
+    : term;
+
+  // ------------------------------------------------------------------
+  // Grade / performance helpers
+  // ------------------------------------------------------------------
+  const gradeFromScore = (score: number): string => {
+    if (template?.grading_scale && template.grading_scale.length > 0) {
+      for (const level of template.grading_scale) {
+        if (score >= level.min && score <= level.max) return level.grade;
+      }
+      return 'F';
+    }
+    if (score >= 70) return 'A';
+    if (score >= 60) return 'B';
+    if (score >= 50) return 'C';
+    if (score >= 40) return 'D';
+    return 'F';
+  };
+
+  const gradeColor = (grade: string): string => {
+    if (grade === 'A') return '#166534';
+    if (grade === 'B') return '#1a7a3a';
+    if (grade === 'C') return '#92400e';
+    if (grade === 'D') return '#991b1b';
+    return '#991b1b';
+  };
 
   const getPerformanceLabel = (average: number): { label: string; color: string } => {
     if (average >= 70) return { label: 'Excellent', color: '#166534' };
@@ -1421,51 +1476,147 @@ const buildReportCardHTML = (
 
   const perf = getPerformanceLabel(student.average);
 
-  return `
-    <div class="report-card" style="font-family: ${fontFamily};">
-      <!-- Header -->
-      <div class="report-header">
-        <div class="report-header-content">
-          ${schoolSettings?.logo_url ? `<img src="${schoolSettings.logo_url}" alt="School Logo" class="report-logo" />` : ''}
-          <div class="report-school-info">
-            <h1>${schoolSettings?.school_name || 'School'}</h1>
-            ${schoolSettings?.motto ? `<p class="report-motto">${schoolSettings.motto}</p>` : ''}
-            ${schoolSettings?.address ? `<p class="report-address">${schoolSettings.address}</p>` : ''}
-            <div class="report-contact">
-              ${schoolSettings?.phone ? `<span>📞 ${schoolSettings.phone}</span>` : ''}
-              ${schoolSettings?.email ? `<span>✉️ ${schoolSettings.email}</span>` : ''}
-            </div>
+  // ------------------------------------------------------------------
+  // Compute per-subject session averages for third term
+  // ------------------------------------------------------------------
+  const subjectSessionAverages: Record<string, number> = {};
+  if (isThirdTerm) {
+    student.subjects.forEach((s) => {
+      const t1 = historicalTerms?.term1?.[s.subject_id];
+      const t2 = historicalTerms?.term2?.[s.subject_id];
+      const t3 = s.total_score;
+      const present = [t1, t2, t3].filter((v) => typeof v === 'number') as number[];
+      subjectSessionAverages[s.subject_id] =
+        present.length > 0
+          ? Math.round(present.reduce((a, b) => a + b, 0) / present.length)
+          : 0;
+    });
+  }
+
+  const sessionAverageOverall = isThirdTerm
+    ? Math.round(
+        Object.values(subjectSessionAverages).reduce((a, b) => a + b, 0) /
+          Math.max(1, Object.values(subjectSessionAverages).length)
+      )
+    : student.average;
+
+  const sessionGradeOverall = isThirdTerm
+    ? gradeFromScore(sessionAverageOverall)
+    : student.grade;
+
+  // ------------------------------------------------------------------
+  // Build header block
+  // ------------------------------------------------------------------
+  const header = `
+    <div class="report-header">
+      <div class="report-header-content">
+        ${schoolSettings?.logo_url ? `<img src="${schoolSettings.logo_url}" alt="School Logo" class="report-logo" />` : ''}
+        <div class="report-school-info">
+          <h1>${schoolSettings?.school_name || 'School'}</h1>
+          ${schoolSettings?.motto ? `<p class="report-motto">${schoolSettings.motto}</p>` : ''}
+          ${schoolSettings?.address ? `<p class="report-address">${schoolSettings.address}</p>` : ''}
+          <div class="report-contact">
+            ${schoolSettings?.phone ? `<span>📞 ${schoolSettings.phone}</span>` : ''}
+            ${schoolSettings?.email ? `<span>✉️ ${schoolSettings.email}</span>` : ''}
           </div>
         </div>
-        <div class="report-title">${session?.name || 'N/A'} - ${term.charAt(0).toUpperCase() + term.slice(1)} Term</div>
       </div>
+      <div class="report-title">${session?.name || 'N/A'} — ${termLabel}${isThirdTerm ? ' (Cumulative)' : ''}</div>
+    </div>
+  `;
 
-      <!-- Student Info -->
-      <div class="student-info-section">
-        <div class="info-grid">
-          <div class="info-row"><span class="info-label">Name of Student</span><span class="info-value"><strong>${student.student_name}</strong></span></div>
-          <div class="info-row"><span class="info-label">Reg. No.</span><span class="info-value">${student.student_id_number}</span></div>
-          <div class="info-row"><span class="info-label">Class</span><span class="info-value">${classInfo?.name || 'N/A'}</span></div>
-          <div class="info-row"><span class="info-label">Session</span><span class="info-value">${session?.name || 'N/A'}</span></div>
-          <div class="info-row"><span class="info-label">Term</span><span class="info-value">${term.charAt(0).toUpperCase() + term.slice(1)} Term</span></div>
-        </div>
+  // ------------------------------------------------------------------
+  // Build student info block
+  // ------------------------------------------------------------------
+  const studentInfo = `
+    <div class="student-info-section">
+      <div class="info-grid">
+        <div class="info-row"><span class="info-label">Name of Student</span><span class="info-value"><strong>${student.student_name}</strong></span></div>
+        <div class="info-row"><span class="info-label">Reg. No.</span><span class="info-value">${student.student_id_number}</span></div>
+        <div class="info-row"><span class="info-label">Class</span><span class="info-value">${classInfo?.name || 'N/A'}</span></div>
+        <div class="info-row"><span class="info-label">Session</span><span class="info-value">${session?.name || 'N/A'}</span></div>
+        <div class="info-row"><span class="info-label">Term</span><span class="info-value">${termLabel}</span></div>
       </div>
+    </div>
+  `;
 
-      <!-- Performance Summary -->
-      <div class="performance-summary">
-        <div class="perf-item"><span class="perf-label">Total Score</span><span class="perf-value" style="color:${primaryColor}">${student.total_score}</span></div>
-        <div class="perf-item"><span class="perf-label">Average</span><span class="perf-value" style="color:${primaryColor}">${student.average}%</span></div>
-        <div class="perf-item"><span class="perf-label">Position</span><span class="perf-value" style="color:${primaryColor}">${student.position}</span></div>
-        <div class="perf-item"><span class="perf-label">Grade</span><span class="perf-value" style="color:${perf.color}">${student.grade}</span></div>
-        <div class="perf-item"><span class="perf-label">Performance</span><span class="perf-value" style="color:${perf.color}">${perf.label}</span></div>
-      </div>
+  // ------------------------------------------------------------------
+  // Build performance summary strip
+  // ------------------------------------------------------------------
+  const performanceSummary = `
+    <div class="performance-summary">
+      <div class="perf-item"><span class="perf-label">${isThirdTerm ? 'Session Total' : 'Total Score'}</span><span class="perf-value" style="color:${primaryColor}">${student.total_score}</span></div>
+      <div class="perf-item"><span class="perf-label">${isThirdTerm ? 'Session Avg' : 'Average'}</span><span class="perf-value" style="color:${primaryColor}">${sessionAverageOverall}%</span></div>
+      <div class="perf-item"><span class="perf-label">Position</span><span class="perf-value" style="color:${primaryColor}">${student.position}</span></div>
+      <div class="perf-item"><span class="perf-label">Grade</span><span class="perf-value" style="color:${gradeColor(sessionGradeOverall)}">${sessionGradeOverall}</span></div>
+      <div class="perf-item"><span class="perf-label">Performance</span><span class="perf-value" style="color:${perf.color}">${perf.label}</span></div>
+    </div>
+  `;
 
-      <!-- Subjects Table -->
+  // ------------------------------------------------------------------
+  // Build the results table — different for 1st/2nd vs. 3rd term
+  // ------------------------------------------------------------------
+  let resultsTable = '';
+
+  if (isThirdTerm) {
+    // ---------- THREE-TERM CUMULATIVE TABLE ----------
+    resultsTable = `
       <table class="results-table">
         <thead>
           <tr>
             <th>Subject</th>
-            ${Array.from({ length: numCAs }, (_, i) => `<th style="text-align:center;font-size:9px;">CA${i+1}</th>`).join('')}
+            <th style="text-align:center;">Term 1</th>
+            <th style="text-align:center;">Term 2</th>
+            <th style="text-align:center;">Term 3</th>
+            <th style="text-align:center;">Session Avg</th>
+            <th style="text-align:center;">Grade</th>
+            ${template?.layout?.showSubjectPosition ? '<th style="text-align:center;">Pos</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${student.subjects.map((subject: any, idx: number) => {
+            const t1 = historicalTerms?.term1?.[subject.subject_id];
+            const t2 = historicalTerms?.term2?.[subject.subject_id];
+            const t3 = subject.total_score;
+            const avg = subjectSessionAverages[subject.subject_id] ?? 0;
+            const g = gradeFromScore(avg);
+            const gc = gradeColor(g);
+
+            const cell = (v: number | undefined) =>
+              typeof v === 'number' ? v.toString() : '<span class="missing">—</span>';
+
+            return `
+              <tr>
+                <td>${subject.subject_name}</td>
+                <td style="text-align:center;">${cell(t1)}</td>
+                <td style="text-align:center;">${cell(t2)}</td>
+                <td style="text-align:center;">${cell(t3)}</td>
+                <td style="text-align:center;font-weight:700;color:${primaryColor}">${avg}</td>
+                <td style="text-align:center;"><span style="color:${gc};font-weight:bold;">${g}</span></td>
+                ${template?.layout?.showSubjectPosition ? `<td style="text-align:center;">${idx + 1}</td>` : ''}
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td><strong>SESSION SUMMARY</strong></td>
+            <td colspan="3"></td>
+            <td style="text-align:center;font-weight:700;color:${primaryColor}">${sessionAverageOverall}%</td>
+            <td style="text-align:center;font-weight:700;color:${gradeColor(sessionGradeOverall)}">${sessionGradeOverall}</td>
+            ${template?.layout?.showSubjectPosition ? `<td style="text-align:center;">${student.position}</td>` : ''}
+          </tr>
+        </tfoot>
+      </table>
+    `;
+  } else {
+    // ---------- SINGLE-TERM TABLE (Term 1 or Term 2) ----------
+    resultsTable = `
+      <table class="results-table">
+        <thead>
+          <tr>
+            <th>Subject</th>
+            ${Array.from({ length: numCAs }, (_, i) => `<th style="text-align:center;font-size:9px;">CA${i + 1}</th>`).join('')}
             <th style="text-align:center;">Total CA</th>
             ${examSplitEnabled ? `<th style="text-align:center;">MCQ</th><th style="text-align:center;">Theory</th>` : `<th style="text-align:center;">Exam</th>`}
             <th style="text-align:center;">Total</th>
@@ -1475,20 +1626,22 @@ const buildReportCardHTML = (
         </thead>
         <tbody>
           ${student.subjects.map((subject: any, idx: number) => {
-            const gradeColor = subject.grade === 'A' ? '#166534' : subject.grade === 'B' ? '#1a7a3a' : '#92400e';
+            const gc = gradeColor(subject.grade);
             return `
               <tr>
                 <td>${subject.subject_name}</td>
-                ${Array.from({ length: numCAs }, (_, i) => 
-                  `<td style="text-align:center;">${Math.round((subject.total_ca || 0) * (caWeights[i] || 0) / 100)}</td>`
+                ${Array.from({ length: numCAs }, (_, i) =>
+                  `<td style="text-align:center;">${Math.round(((subject.total_ca || 0) * (caWeights[i] || 0)) / 100)}</td>`
                 ).join('')}
                 <td style="text-align:center;font-weight:600;">${subject.total_ca}</td>
-                ${examSplitEnabled ? `
-                  <td style="text-align:center;">${Math.round(subject.exam_score * (examMcqWeight || 50) / 100)}</td>
-                  <td style="text-align:center;">${Math.round(subject.exam_score * (examTheoryWeight || 50) / 100)}</td>
-                ` : `<td style="text-align:center;">${subject.exam_score}</td>`}
+                ${examSplitEnabled
+                  ? `
+                    <td style="text-align:center;">${Math.round((subject.exam_score * (examMcqWeight || 50)) / 100)}</td>
+                    <td style="text-align:center;">${Math.round((subject.exam_score * (examTheoryWeight || 50)) / 100)}</td>
+                  `
+                  : `<td style="text-align:center;">${subject.exam_score}</td>`}
                 <td style="text-align:center;font-weight:700;color:${primaryColor}">${subject.total_score}</td>
-                <td style="text-align:center;"><span style="color:${gradeColor};font-weight:bold;">${subject.grade}</span></td>
+                <td style="text-align:center;"><span style="color:${gc};font-weight:bold;">${subject.grade}</span></td>
                 ${template?.layout?.showSubjectPosition ? `<td style="text-align:center;">${idx + 1}</td>` : ''}
               </tr>
             `;
@@ -1504,35 +1657,58 @@ const buildReportCardHTML = (
             <td style="text-align:center;color:${primaryColor}">${student.grade}</td>
             ${template?.layout?.showSubjectPosition ? `<td style="text-align:center;">${student.position}</td>` : ''}
           </tr>
-          ${template?.layout?.showClassAverage ? `
-            <tr>
-              <td><span style="font-weight:600;">Class Average</span></td>
-              ${Array.from({ length: numCAs }, () => '<td></td>').join('')}
-              <td></td>
-              ${examSplitEnabled ? '<td></td><td></td>' : '<td></td>'}
-              <td style="text-align:center;font-weight:600;">${student.class_average}%</td>
-              <td></td>
-              ${template?.layout?.showSubjectPosition ? '<td></td>' : ''}
-            </tr>
-          ` : ''}
+          ${template?.layout?.showClassAverage
+            ? `
+              <tr>
+                <td><span style="font-weight:600;">Class Average</span></td>
+                ${Array.from({ length: numCAs }, () => '<td></td>').join('')}
+                <td></td>
+                ${examSplitEnabled ? '<td></td><td></td>' : '<td></td>'}
+                <td style="text-align:center;font-weight:600;">${student.class_average}%</td>
+                <td></td>
+                ${template?.layout?.showSubjectPosition ? '<td></td>' : ''}
+              </tr>
+            `
+            : ''}
         </tfoot>
       </table>
+    `;
+  }
 
-      <!-- Remarks -->
-      <div class="remarks-section">
-        <div class="remark-block">
-          <h4>👨‍🏫 Teacher's Comment</h4>
-          <p>${student.teacher_remarks}</p>
-        </div>
-        <div class="remark-block">
-          <h4>👨‍🎓 Admin's Comment</h4>
-          <p>${student.admin_remarks || 'Pending approval'}</p>
-        </div>
+  // ------------------------------------------------------------------
+  // Remarks
+  // ------------------------------------------------------------------
+  const remarksSection = `
+    <div class="remarks-section">
+      <div class="remark-block">
+        <h4>👨‍🏫 Teacher's Comment</h4>
+        <p>${student.teacher_remarks || '—'}</p>
       </div>
+      <div class="remark-block">
+        <h4>👨‍🎓 Admin's Comment</h4>
+        <p>${student.admin_remarks || 'Pending approval'}</p>
+      </div>
+    </div>
+  `;
 
-      <div class="footer">
-        Generated: ${new Date().toLocaleDateString()} | Template: ${template?.name || 'Default'}
-      </div>
+  // ------------------------------------------------------------------
+  // Footer
+  // ------------------------------------------------------------------
+  const footer = `
+    <div class="footer">
+      Generated: ${new Date().toLocaleDateString()} · Template: ${template?.name || 'Default'}
+      ${isThirdTerm ? ` · Terms combined: ${[historicalTerms?.term1 && 'T1', historicalTerms?.term2 && 'T2', 'T3'].filter(Boolean).join(' + ')}` : ''}
+    </div>
+  `;
+
+  return `
+    <div class="report-card" style="font-family: ${fontFamily};">
+      ${header}
+      ${studentInfo}
+      ${performanceSummary}
+      ${resultsTable}
+      ${remarksSection}
+      ${footer}
     </div>
   `;
 };

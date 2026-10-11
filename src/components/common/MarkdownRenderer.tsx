@@ -129,6 +129,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       }
     );
 
+
     result = result.replace(
       /\\frac\{\\sqrt\{([^}]*)\}\},\s*\{([^}]*)\}/g,
       '\\frac{\\sqrt{$1}}{$2}'

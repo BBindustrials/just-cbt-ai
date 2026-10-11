@@ -9,6 +9,9 @@ import { ResultTemplateConfig } from './ResultTemplateConfig';
 import { CompileResults } from './CompileResults';
 import { ParentManagement } from './ParentManagement';
 import { PromotionReview } from './PromotionReview';
+import { QRDisplay } from './QRDisplay';
+import { AttendanceDashboard } from './AttendanceDashboard';
+import { TeacherSubmissionsView } from './TeacherSubmissionsView';
 import './InstitutionAdminDashboard.css';
 
 // ============================================
@@ -43,6 +46,12 @@ interface SchoolSettings {
   website: string;
   established_year: number | null;
   currency: string;
+  // Attendance rules
+  opening_time?: string;
+  closing_time?: string;
+  late_grace_minutes?: number;
+  early_departure_grace_minutes?: number;
+  attendance_threshold_pct?: number;
 }
 
 interface AcademicSession {
@@ -221,6 +230,14 @@ interface SubscriptionInfo {
   plan: string | null;
 }
 
+interface AttendanceToast {
+  id: string;
+  teacher: string;
+  time: string;
+  status: string;
+  minutes_late: number;
+}
+
 // ============================================
 // PASSWORD WORD LISTS
 // ============================================
@@ -269,7 +286,8 @@ export const InstitutionAdminDashboard = () => {
     | 'overview' | 'academic' | 'classes' | 'students' | 'teachers'
     | 'subjects' | 'departments' | 'levels' | 'courses' | 'invitations'
     | 'credits' | 'settings' | 'credentials' | 'result-templates'
-    | 'result-view' | 'submissions' | 'parents' | 'promotion';
+    | 'result-view' | 'submissions' | 'parents' | 'promotion'
+    | 'attendance-qr' | 'attendance';
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [loading, setLoading] = useState(true);
@@ -289,7 +307,7 @@ export const InstitutionAdminDashboard = () => {
 
   // Subscription / trial info
   const [subscriptionInfo, setSubscriptionInfo] = useState<SubscriptionInfo | null>(null);
-  const [countdownTick, setCountdownTick] = useState(0); // forces re-render every minute
+  const [countdownTick, setCountdownTick] = useState(0);
 
   // School Settings
   const [schoolSettings, setSchoolSettings] = useState<SchoolSettings>({
@@ -309,9 +327,14 @@ export const InstitutionAdminDashboard = () => {
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
 
-  // Teacher Submissions
-  const [teacherSubmissions, setTeacherSubmissions] = useState<TeacherSubmission[]>([]);
-  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  // Attendance rules state
+  const [openingTime, setOpeningTime] = useState('07:30');
+  const [closingTime, setClosingTime] = useState('14:30');
+  const [lateGrace, setLateGrace] = useState(5);
+  const [earlyGrace, setEarlyGrace] = useState(5);
+  const [attendanceThreshold, setAttendanceThreshold] = useState(80);
+  const [savingHours, setSavingHours] = useState(false);
+
 
   // Academic Sessions
   const [academicSessions, setAcademicSessions] = useState<AcademicSession[]>([]);
@@ -352,7 +375,7 @@ export const InstitutionAdminDashboard = () => {
   const [assignmentSubjectId, setAssignmentSubjectId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
 
-  // Teacher Courses (University)
+  // Teacher Courses
   const [teacherCourses, setTeacherCourses] = useState<TeacherCourse[]>([]);
   const [showCourseAssignmentModal, setShowCourseAssignmentModal] = useState(false);
   const [courseAssignmentTeacherId, setCourseAssignmentTeacherId] = useState('');
@@ -386,7 +409,7 @@ export const InstitutionAdminDashboard = () => {
     teachersWithCompleteSubmissions: 0,
   });
 
-  // Verification modal (University)
+  // Verification modal
   const [showStudentVerificationModal, setShowStudentVerificationModal] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [verificationMatric, setVerificationMatric] = useState('');
@@ -394,6 +417,10 @@ export const InstitutionAdminDashboard = () => {
   // Message / form loading
   const [formLoading, setFormLoading] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+
+  // Attendance realtime notifications
+  const [newAttendanceCount, setNewAttendanceCount] = useState(0);
+  const [attendanceToast, setAttendanceToast] = useState<AttendanceToast | null>(null);
 
   // ============================================
   // PASSWORD GENERATION
@@ -410,11 +437,10 @@ export const InstitutionAdminDashboard = () => {
   };
 
   // ============================================
-  // SUBSCRIPTION / TRIAL LOADER
+  // SUBSCRIPTION / TRIAL
   // ============================================
   const loadSubscriptionInfo = useCallback(async (instId: string) => {
     try {
-      // Primary: use the computed view
       const { data, error } = await supabase
         .from('institution_effective_status')
         .select('effective_status, days_remaining, subscription_expires_at')
@@ -433,7 +459,6 @@ export const InstitutionAdminDashboard = () => {
         return;
       }
 
-      // Fallback: raw institutions table
       const { data: rawInst } = await supabase
         .from('institutions')
         .select('subscription_status, subscription_expires_at, subscription_plan, is_active')
@@ -466,7 +491,6 @@ export const InstitutionAdminDashboard = () => {
     }
   }, []);
 
-  // Recompute countdown every 60 seconds
   useEffect(() => {
     const interval = setInterval(() => setCountdownTick((t) => t + 1), 60_000);
     return () => clearInterval(interval);
@@ -551,10 +575,21 @@ export const InstitutionAdminDashboard = () => {
             website: data.website || '',
             established_year: data.established_year || null,
             currency: data.currency || '₦',
+            opening_time: data.opening_time || '07:30',
+            closing_time: data.closing_time || '14:30',
+            late_grace_minutes: data.late_grace_minutes ?? 5,
+            early_departure_grace_minutes: data.early_departure_grace_minutes ?? 5,
+            attendance_threshold_pct: data.attendance_threshold_pct ?? 80,
           });
           if (data.logo_url) {
             setLogoPreview(data.logo_url + `?t=${Date.now()}`);
           }
+          // Populate attendance rules state
+          setOpeningTime(data.opening_time ? data.opening_time.slice(0, 5) : '07:30');
+          setClosingTime(data.closing_time ? data.closing_time.slice(0, 5) : '14:30');
+          setLateGrace(data.late_grace_minutes ?? 5);
+          setEarlyGrace(data.early_departure_grace_minutes ?? 5);
+          setAttendanceThreshold(data.attendance_threshold_pct ?? 80);
         } else {
           const { data: newData, error: createError } = await supabase
             .from('school_settings')
@@ -724,6 +759,35 @@ export const InstitutionAdminDashboard = () => {
   };
 
   // ============================================
+  // SAVE ATTENDANCE RULES
+  // ============================================
+  const handleSaveAttendanceRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!institutionId) return;
+    setSavingHours(true);
+    try {
+      const { error } = await supabase
+        .from('school_settings')
+        .update({
+          opening_time: openingTime,
+          closing_time: closingTime,
+          late_grace_minutes: lateGrace,
+          early_departure_grace_minutes: earlyGrace,
+          attendance_threshold_pct: attendanceThreshold,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('institution_id', institutionId);
+
+      if (error) throw error;
+      showMessage('success', '✅ Attendance rules updated.');
+    } catch (err: any) {
+      showMessage('error', `Failed to save: ${err.message}`);
+    } finally {
+      setSavingHours(false);
+    }
+  };
+
+  // ============================================
   // TEACHER WORKLOAD
   // ============================================
   const calculateTeacherWorkload = useCallback(
@@ -768,7 +832,7 @@ export const InstitutionAdminDashboard = () => {
   );
 
   // ============================================
-  // TEACHER SUBMISSIONS
+  // TEACHER SUBMISSIONS (summary for stats)
   // ============================================
   const loadTeacherSubmissions = useCallback(async () => {
     if (!institutionId || !selectedSessionId) return;
@@ -1299,7 +1363,6 @@ export const InstitutionAdminDashboard = () => {
     applyFilters();
   }, [students, searchTerm, selectedClassFilter, selectedDepartmentFilter, selectedLevelFilter]);
 
-  // Refresh subscription info when tab comes into focus (in case Platform Admin changed it)
   useEffect(() => {
     const onFocus = () => {
       if (institutionId) loadSubscriptionInfo(institutionId);
@@ -1307,6 +1370,68 @@ export const InstitutionAdminDashboard = () => {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [institutionId, loadSubscriptionInfo]);
+
+  // ============================================
+  // REALTIME: TEACHER ATTENDANCE NOTIFICATIONS
+  // ============================================
+  useEffect(() => {
+    if (!institutionId) return;
+
+    const channel = supabase
+      .channel(`attendance-${institutionId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'teacher_attendance',
+          filter: `institution_id=eq.${institutionId}`,
+        },
+        async (payload) => {
+          const row = payload.new as any;
+          if (!row.check_in_at) return;
+
+          // Look up teacher name
+          let teacherName = 'A teacher';
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('first_name, last_name')
+            .eq('id', row.teacher_id)
+            .maybeSingle();
+          if (prof) {
+            teacherName =
+              `${prof.first_name || ''} ${prof.last_name || ''}`.trim() || teacherName;
+          }
+
+          const time = new Date(row.check_in_at).toLocaleTimeString('en-NG', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          // Bump the badge count
+          setNewAttendanceCount((c) => c + 1);
+
+          // Show the floating toast
+          setAttendanceToast({
+            id: row.id,
+            teacher: teacherName,
+            time,
+            status: row.status,
+            minutes_late: row.minutes_late || 0,
+          });
+
+          // Auto-dismiss after 6 seconds
+          setTimeout(() => {
+            setAttendanceToast((current) => (current?.id === row.id ? null : current));
+          }, 6000);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [institutionId]);
 
   // ============================================
   // FILTERS
@@ -1851,9 +1976,8 @@ export const InstitutionAdminDashboard = () => {
     courses.map((c) => ({ id: c.id, name: `${c.code} - ${c.title}` }));
 
   // ============================================
-  // SUBSCRIPTION COUNTDOWN — computed
+  // SUBSCRIPTION COUNTDOWN
   // ============================================
-  // countdownTick is read to make this re-evaluate every minute
   const computedDaysRemaining = (() => {
     void countdownTick;
     if (!subscriptionInfo?.expiresAt) return subscriptionInfo?.daysRemaining ?? null;
@@ -1879,8 +2003,9 @@ export const InstitutionAdminDashboard = () => {
   // ============================================
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="spinner"></div>
+      <div className="institution-dashboard-loading">
+        <div className="institution-dashboard-spinner" />
+        <p className="institution-dashboard-loading-text">Loading dashboard…</p>
       </div>
     );
   }
@@ -1889,9 +2014,7 @@ export const InstitutionAdminDashboard = () => {
     <div className="institution-admin-dashboard">
       <div className="dashboard-container">
 
-        {/* ============================================
-            SUBSCRIPTION / TRIAL BANNER
-            ============================================ */}
+        {/* SUBSCRIPTION / TRIAL BANNER */}
         {subscriptionInfo && (
           <div
             className={`subscription-banner ${
@@ -2141,6 +2264,28 @@ export const InstitutionAdminDashboard = () => {
           >
             🚀 Promotion
           </button>
+
+          {/* ---------- Attendance Tabs ---------- */}
+          <button
+            className={`tab-btn ${activeTab === 'attendance-qr' ? 'active' : ''}`}
+            onClick={() => setActiveTab('attendance-qr')}
+          >
+            📲 QR Code
+          </button>
+          <button
+            className={`tab-btn ${activeTab === 'attendance' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('attendance');
+              setNewAttendanceCount(0);
+            }}
+            style={{ position: 'relative' }}
+          >
+            📅 Attendance
+            {newAttendanceCount > 0 && (
+              <span className="tab-badge">{newAttendanceCount}</span>
+            )}
+          </button>
+
           <button
             className={`tab-btn ${activeTab === 'invitations' ? 'active' : ''}`}
             onClick={() => setActiveTab('invitations')}
@@ -2195,14 +2340,32 @@ export const InstitutionAdminDashboard = () => {
         {/* TAB CONTENT                                          */}
         {/* ==================================================== */}
 
-        {/* ---------- PROMOTION TAB ---------- */}
+        {/* ---------- ATTENDANCE QR ---------- */}
+        {activeTab === 'attendance-qr' && institutionId && (
+          <div className="dashboard-section full-width">
+            <QRDisplay
+              institutionId={institutionId}
+              schoolName={schoolSettings?.school_name || institution?.name || 'School'}
+              logoUrl={schoolSettings?.logo_url || institution?.logo_url}
+            />
+          </div>
+        )}
+
+        {/* ---------- ATTENDANCE ---------- */}
+        {activeTab === 'attendance' && institutionId && (
+          <div className="dashboard-section full-width">
+            <AttendanceDashboard institutionId={institutionId} />
+          </div>
+        )}
+
+        {/* ---------- PROMOTION ---------- */}
         {activeTab === 'promotion' && institutionId && (
           <div className="dashboard-section full-width">
             <PromotionReview institutionId={institutionId} />
           </div>
         )}
 
-        {/* ---------- PARENTS TAB ---------- */}
+        {/* ---------- PARENTS ---------- */}
         {activeTab === 'parents' && (
           <div className="dashboard-section full-width">
             <ParentManagement
@@ -2213,7 +2376,14 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- OVERVIEW TAB ---------- */}
+        {/* ---------- SUBMISSIONS ---------- */}
+        {activeTab === 'submissions' && institutionId && (
+          <div className="dashboard-section full-width">
+            <TeacherSubmissionsView institutionId={institutionId} />
+          </div>
+        )}
+
+        {/* ---------- OVERVIEW ---------- */}
         {activeTab === 'overview' && (
           <div className="dashboard-section">
             <h2>📊 Institution Overview</h2>
@@ -2323,6 +2493,18 @@ export const InstitutionAdminDashboard = () => {
                 >
                   📤 View Teacher Submissions
                 </button>
+                <button
+                  className="btn-secondary"
+                  onClick={() => setActiveTab('attendance')}
+                >
+                  📅 View Attendance
+                </button>
+                <button
+                  className="btn-secondary"
+                  onClick={() => setActiveTab('attendance-qr')}
+                >
+                  📲 Attendance QR
+                </button>
               </div>
             </div>
             {academicSessions.length > 0 && (
@@ -2345,7 +2527,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- ACADEMIC SESSIONS TAB ---------- */}
+        {/* ---------- ACADEMIC SESSIONS ---------- */}
         {activeTab === 'academic' && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2405,7 +2587,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- CLASSES TAB ---------- */}
+        {/* ---------- CLASSES ---------- */}
         {activeTab === 'classes' && isSecondary && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2484,7 +2666,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- DEPARTMENTS TAB ---------- */}
+        {/* ---------- DEPARTMENTS ---------- */}
         {activeTab === 'departments' && isUniversity && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2533,7 +2715,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- LEVELS TAB ---------- */}
+        {/* ---------- LEVELS ---------- */}
         {activeTab === 'levels' && isUniversity && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2582,7 +2764,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- COURSES TAB ---------- */}
+        {/* ---------- COURSES ---------- */}
         {activeTab === 'courses' && isUniversity && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2633,7 +2815,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- STUDENTS TAB ---------- */}
+        {/* ---------- STUDENTS ---------- */}
         {activeTab === 'students' && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2796,7 +2978,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- TEACHERS TAB ---------- */}
+        {/* ---------- TEACHERS ---------- */}
         {activeTab === 'teachers' && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2832,6 +3014,12 @@ export const InstitutionAdminDashboard = () => {
                     📋 Assign Course
                   </button>
                 )}
+                <button
+                  className="btn-secondary"
+                  onClick={() => setActiveTab('attendance')}
+                >
+                  📅 Attendance
+                </button>
               </div>
             </div>
             {teachers.length === 0 ? (
@@ -2936,7 +3124,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- SUBJECTS TAB ---------- */}
+        {/* ---------- SUBJECTS ---------- */}
         {activeTab === 'subjects' && isSecondary && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -2968,7 +3156,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- INVITATIONS TAB ---------- */}
+        {/* ---------- INVITATIONS ---------- */}
         {activeTab === 'invitations' && (
           <div className="dashboard-section">
             <div className="section-header-actions">
@@ -3070,7 +3258,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- CREDITS TAB ---------- */}
+        {/* ---------- CREDITS ---------- */}
         {activeTab === 'credits' && (
           <div className="dashboard-section">
             <h2>💰 Credit Management</h2>
@@ -3140,7 +3328,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- SETTINGS TAB ---------- */}
+        {/* ---------- SETTINGS ---------- */}
         {activeTab === 'settings' && (
           <div className="dashboard-section">
             <h2>⚙️ Institution Settings</h2>
@@ -3393,6 +3581,130 @@ export const InstitutionAdminDashboard = () => {
               </div>
             </div>
 
+            {/* ---------- Attendance Rules Card ---------- */}
+            <div className="info-card settings-card attendance-rules-card">
+              <div className="attendance-card-header">
+                <div>
+                  <h4>⏰ Attendance Rules</h4>
+                  <p className="settings-card-hint">
+                    Set your school's opening and closing hours. Teachers are marked
+                    late if they arrive after opening time + grace period.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveAttendanceRules} className="settings-attendance-form">
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>🕐 School Opens At</label>
+                    <input
+                      type="time"
+                      value={openingTime}
+                      onChange={(e) => setOpeningTime(e.target.value)}
+                      required
+                    />
+                    <small className="form-hint">
+                      When teachers are expected to arrive
+                    </small>
+                  </div>
+                  <div className="form-group">
+                    <label>🕓 School Closes At</label>
+                    <input
+                      type="time"
+                      value={closingTime}
+                      onChange={(e) => setClosingTime(e.target.value)}
+                      required
+                    />
+                    <small className="form-hint">
+                      When teachers are expected to leave
+                    </small>
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>⏱️ Late Grace Period (minutes)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={lateGrace}
+                      onChange={(e) => setLateGrace(parseInt(e.target.value) || 0)}
+                    />
+                    <small className="form-hint">
+                      Arrivals up to {lateGrace} minute
+                      {lateGrace === 1 ? '' : 's'} after opening are still marked{' '}
+                      <strong>on time</strong>. Example: opens at {openingTime}, grace{' '}
+                      {lateGrace}m → anyone checking in after{' '}
+                      {(() => {
+                        const [h, m] = openingTime.split(':').map(Number);
+                        const total = h * 60 + m + lateGrace;
+                        const hh = String(Math.floor(total / 60) % 24).padStart(2, '0');
+                        const mm = String(total % 60).padStart(2, '0');
+                        return `${hh}:${mm}`;
+                      })()}{' '}
+                      is marked late.
+                    </small>
+                  </div>
+                  <div className="form-group">
+                    <label>⏱️ Early Departure Grace (minutes)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={earlyGrace}
+                      onChange={(e) => setEarlyGrace(parseInt(e.target.value) || 0)}
+                    />
+                    <small className="form-hint">
+                      Departures within {earlyGrace} minute
+                      {earlyGrace === 1 ? '' : 's'} of closing time are not flagged.
+                    </small>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>📊 Low Attendance Warning Threshold (%)</label>
+                  <input
+                    type="number"
+                    min={50}
+                    max={100}
+                    value={attendanceThreshold}
+                    onChange={(e) =>
+                      setAttendanceThreshold(parseInt(e.target.value) || 80)
+                    }
+                  />
+                  <small className="form-hint">
+                    Teachers whose monthly attendance falls below{' '}
+                    {attendanceThreshold}% are flagged in the monthly report.
+                  </small>
+                </div>
+
+                <div className="settings-attendance-preview">
+                  <strong>Preview:</strong> A teacher arriving at{' '}
+                  {(() => {
+                    const [h, m] = openingTime.split(':').map(Number);
+                    const total = h * 60 + m + lateGrace + 1;
+                    const hh = String(Math.floor(total / 60) % 24).padStart(2, '0');
+                    const mm = String(total % 60).padStart(2, '0');
+                    return `${hh}:${mm}`;
+                  })()}{' '}
+                  will be marked{' '}
+                  <span className="preview-badge preview-badge-late">Late</span>. A
+                  teacher arriving at {openingTime} will be{' '}
+                  <span className="preview-badge preview-badge-on-time">On Time</span>.
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={savingHours}
+                  style={{ minWidth: 180 }}
+                >
+                  {savingHours ? '⏳ Saving…' : '💾 Save Attendance Rules'}
+                </button>
+              </form>
+            </div>
+
             <div className="settings-preview">
               <h4>👁️ Live Preview</h4>
               <div className="preview-card">
@@ -3432,14 +3744,14 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- CREDENTIALS TAB ---------- */}
+        {/* ---------- CREDENTIALS ---------- */}
         {activeTab === 'credentials' && institutionId && (
           <div className="dashboard-section full-width">
             <StudentCredentials institutionId={institutionId} />
           </div>
         )}
 
-        {/* ---------- RESULT TEMPLATES TAB ---------- */}
+        {/* ---------- RESULT TEMPLATES ---------- */}
         {activeTab === 'result-templates' && (
           <div className="dashboard-section full-width">
             <div
@@ -3457,127 +3769,16 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ---------- RESULT VIEW TAB ---------- */}
+        {/* ---------- RESULT VIEW ---------- */}
         {activeTab === 'result-view' && (
           <div className="dashboard-section full-width">
             <CompileResults />
           </div>
         )}
 
-        {/* ---------- SUBMISSIONS TAB ---------- */}
-        {activeTab === 'submissions' && (
-          <div className="dashboard-section">
-            <div className="section-header-actions">
-              <h2>📤 Teacher Submissions & Workload</h2>
-              <div className="header-actions-group">
-                <select
-                  className="filter-select"
-                  value={selectedSessionId}
-                  onChange={(e) => setSelectedSessionId(e.target.value)}
-                >
-                  {academicSessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} {s.is_current ? '(Current)' : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="btn-refresh"
-                  onClick={loadTeacherSubmissions}
-                  disabled={submissionsLoading}
-                >
-                  🔄 Refresh
-                </button>
-              </div>
-            </div>
+        {/* ---------- MODALS ---------- */}
 
-            <div className="submissions-stats">
-              <div className="stat-card mini">
-                <span className="stat-value">{stats.lessonNotesPublished}</span>
-                <span className="stat-label">📖 Lesson Notes Published</span>
-              </div>
-              <div className="stat-card mini">
-                <span className="stat-value">{stats.lessonPlansPublished}</span>
-                <span className="stat-label">📋 Lesson Plans Published</span>
-              </div>
-              <div className="stat-card mini">
-                <span className="stat-value">{stats.examsPublished}</span>
-                <span className="stat-label">📝 Exams Published</span>
-              </div>
-              <div className="stat-card mini">
-                <span className="stat-value">
-                  {stats.teachersWithCompleteSubmissions}
-                </span>
-                <span className="stat-label">✅ Complete Submissions</span>
-              </div>
-            </div>
-
-            {submissionsLoading ? (
-              <div className="loading-spinner">
-                <div className="spinner"></div>
-                <p>Loading submissions...</p>
-              </div>
-            ) : teacherSubmissions.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">📤</div>
-                <p>No teacher submissions found</p>
-              </div>
-            ) : (
-              <div className="table-container">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Teacher</th>
-                      <th>📖 Lesson Notes</th>
-                      <th>📋 Lesson Plans</th>
-                      <th>📝 Exams</th>
-                      <th>Total</th>
-                      <th>Status</th>
-                      <th>📚 Workload</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {teacherSubmissions.map((teacher) => (
-                      <tr key={teacher.teacher_id}>
-                        <td>
-                          <strong>{teacher.teacher_name}</strong>
-                        </td>
-                        <td>{teacher.lesson_notes_published}</td>
-                        <td>{teacher.lesson_plans_published}</td>
-                        <td>{teacher.exams_published}</td>
-                        <td>{teacher.total}</td>
-                        <td>
-                          <span className={`submission-status ${teacher.status}`}>
-                            {teacher.status === 'complete' && '✅ Complete'}
-                            {teacher.status === 'partial' && '⏳ Partial'}
-                            {teacher.status === 'none' && '⭕ None'}
-                          </span>
-                        </td>
-                        <td>
-                          <span className="workload-badge">
-                            {teacher.workload
-                              ? `📚 ${teacher.workload.classCount} ${
-                                  isSecondary ? 'classes' : 'courses'
-                                } | 🎓 ${teacher.workload.subjectCount} ${
-                                  isSecondary ? 'Subjects' : 'Courses'
-                                } | 🎓 ${teacher.workload.studentCount} Students`
-                              : '📚 N/A'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* MODALS                                                        */}
-        {/* ============================================================ */}
-
-        {/* BULK ASSIGNMENT MODAL */}
+        {/* BULK ASSIGNMENT */}
         {showBulkAssignmentModal && isSecondary && (
           <div
             className="modal-overlay"
@@ -3651,13 +3852,6 @@ export const InstitutionAdminDashboard = () => {
                   </select>
                   <small className="form-hint">Hold Ctrl/Cmd to select multiple</small>
                 </div>
-                <div className="form-group">
-                  <small className="form-hint">
-                    📅 Session:{' '}
-                    {academicSessions.find((s) => s.id === selectedSessionId)?.name ||
-                      'Not selected'}
-                  </small>
-                </div>
                 <div className="modal-footer">
                   <button
                     type="button"
@@ -3684,7 +3878,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* COURSE ASSIGNMENT MODAL */}
+        {/* COURSE ASSIGNMENT */}
         {showCourseAssignmentModal && isUniversity && (
           <div
             className="modal-overlay"
@@ -3752,7 +3946,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* INVITE MODAL */}
+        {/* INVITE */}
         {showInviteModal && (
           <div className="modal-overlay" onClick={() => setShowInviteModal(false)}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
@@ -3805,7 +3999,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* CSV IMPORT MODAL */}
+        {/* CSV IMPORT */}
         {showCSVImportModal && (
           <div className="modal-overlay" onClick={() => setShowCSVImportModal(false)}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
@@ -3903,7 +4097,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* LOGIN SHEET MODAL */}
+        {/* LOGIN SHEET */}
         {showLoginSheetModal && isSecondary && (
           <div className="modal-overlay" onClick={() => setShowLoginSheetModal(false)}>
             <div
@@ -3928,7 +4122,6 @@ export const InstitutionAdminDashboard = () => {
                     {classes.find((c) => c.id === loginSheetClassId)?.name || 'N/A'}
                   </strong>
                 </p>
-                <hr style={{ margin: '12px 0', border: 'none', borderTop: '2px solid #e5e7eb' }} />
               </div>
 
               <div
@@ -3948,19 +4141,11 @@ export const InstitutionAdminDashboard = () => {
                     }}
                   >
                     <tr>
-                      <th style={{ padding: '10px 12px', color: 'white', textAlign: 'left' }}>#</th>
-                      <th style={{ padding: '10px 12px', color: 'white', textAlign: 'left' }}>
-                        Student ID
-                      </th>
-                      <th style={{ padding: '10px 12px', color: 'white', textAlign: 'left' }}>
-                        Name
-                      </th>
-                      <th style={{ padding: '10px 12px', color: 'white', textAlign: 'left' }}>
-                        Email
-                      </th>
-                      <th style={{ padding: '10px 12px', color: 'white', textAlign: 'left' }}>
-                        Password
-                      </th>
+                      <th style={{ padding: '10px 12px', color: 'white' }}>#</th>
+                      <th style={{ padding: '10px 12px', color: 'white' }}>Student ID</th>
+                      <th style={{ padding: '10px 12px', color: 'white' }}>Name</th>
+                      <th style={{ padding: '10px 12px', color: 'white' }}>Email</th>
+                      <th style={{ padding: '10px 12px', color: 'white' }}>Password</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3977,16 +4162,7 @@ export const InstitutionAdminDashboard = () => {
                           {student.first_name} {student.last_name}
                         </td>
                         <td style={{ padding: '8px 12px' }}>
-                          <code
-                            style={{
-                              fontSize: '0.8rem',
-                              background: '#f1f5f9',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                            }}
-                          >
-                            {student.email}
-                          </code>
+                          <code>{student.email}</code>
                         </td>
                         <td style={{ padding: '8px 12px' }}>
                           <span
@@ -4023,7 +4199,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* STUDENT VERIFICATION MODAL */}
+        {/* STUDENT VERIFICATION */}
         {showStudentVerificationModal && isUniversity && (
           <div
             className="modal-overlay"
@@ -4081,7 +4257,7 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
 
-        {/* ASSIGNMENT MODAL */}
+        {/* ASSIGNMENT */}
         {showAssignmentModal && isSecondary && (
           <div className="modal-overlay" onClick={() => setShowAssignmentModal(false)}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
@@ -4161,6 +4337,35 @@ export const InstitutionAdminDashboard = () => {
           </div>
         )}
       </div>
+
+      {/* ---------- ATTENDANCE TOAST ---------- */}
+      {attendanceToast && (
+        <div
+          className={`attendance-toast ${
+            attendanceToast.status === 'late'
+              ? 'attendance-toast-late'
+              : 'attendance-toast-on-time'
+          }`}
+        >
+          <div className="attendance-toast-icon">
+            {attendanceToast.status === 'late' ? '⏰' : '✅'}
+          </div>
+          <div className="attendance-toast-body">
+            <strong>{attendanceToast.teacher}</strong>
+            <span>
+              {attendanceToast.status === 'late'
+                ? `Arrived at ${attendanceToast.time} · ${attendanceToast.minutes_late} min late`
+                : `Checked in at ${attendanceToast.time}`}
+            </span>
+          </div>
+          <button
+            className="attendance-toast-close"
+            onClick={() => setAttendanceToast(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 };

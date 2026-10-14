@@ -28,6 +28,9 @@ interface GateBlock {
 // Roles that must be gated by their institution's subscription/trial state.
 const GATED_ROLES = ['institution_admin', 'teacher', 'lecturer'] as const;
 
+// How long (ms) before we warn the user that the login is taking too long.
+const SLOW_LOGIN_THRESHOLD_MS = 30_000;
+
 const LoginPage: React.FC = () => {
   const [userType, setUserType] = useState<UserType>(null);
   const [email, setEmail] = useState('');
@@ -37,6 +40,9 @@ const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isEmailConfirmation, setIsEmailConfirmation] = useState(false);
+
+  // Slow-login watchdog: flips to true if login takes > 30s
+  const [slowLogin, setSlowLogin] = useState(false);
 
   // Gate state — populated only for gated roles
   const [gateBlock, setGateBlock] = useState<GateBlock | null>(null);
@@ -48,6 +54,19 @@ const LoginPage: React.FC = () => {
   const location = useLocation();
 
   const hasRedirected = useRef(false);
+  const slowTimerRef = useRef<number | null>(null);
+
+  // ============================================
+  // CLEANUP WATCHDOG ON UNMOUNT
+  // ============================================
+  useEffect(() => {
+    return () => {
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ============================================
   // SUCCESS MESSAGE FROM NAVIGATION STATE
@@ -70,6 +89,7 @@ const LoginPage: React.FC = () => {
     setIsEmailConfirmation(false);
     setGateBlock(null);
     setTrialBanner(null);
+    setSlowLogin(false);
     hasRedirected.current = false;
   }, [userType]);
 
@@ -271,6 +291,15 @@ const LoginPage: React.FC = () => {
     setIsEmailConfirmation(false);
     setGateBlock(null);
     setTrialBanner(null);
+    setSlowLogin(false);
+
+    // Start the 30-second slow-login watchdog
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+    }
+    slowTimerRef.current = window.setTimeout(() => {
+      setSlowLogin(true);
+    }, SLOW_LOGIN_THRESHOLD_MS);
 
     try {
       const cleanEmail = email.trim().toLowerCase();
@@ -300,8 +329,19 @@ const LoginPage: React.FC = () => {
 
       console.log('✅ User logged in:', data.user.id);
 
-      // Wait for session to be fully persisted before doing anything else.
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // ---- Confirm the session is actually persisted before continuing ----
+      // This replaces the old `setTimeout(500)` hack. `getSession()` reads
+      // from local storage synchronously in the default config, so it's
+      // fast and reliable — no artificial delay needed.
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        throw new Error(
+          'Session could not be established. Please refresh the page and try again.'
+        );
+      }
 
       // Fetch the role
       const { data: profile, error: profileError } = await supabase
@@ -367,6 +407,10 @@ const LoginPage: React.FC = () => {
       console.error('Login error:', err);
       setError(err.message || 'Failed to sign in. Please try again.');
     } finally {
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
       setLoading(false);
     }
   };
@@ -626,6 +670,26 @@ const LoginPage: React.FC = () => {
             </div>
           )}
 
+          {/* Slow-login network warning */}
+          {slowLogin && loading && (
+            <div
+              className="alert alert-warning"
+              role="alert"
+              style={{
+                background: '#fef3c7',
+                border: '1px solid #fcd34d',
+                color: '#92400e',
+              }}
+            >
+              <span className="alert-icon">⚠️</span>
+              <span>
+                Sorry, this is taking longer than usual — this is usually
+                caused by a <strong>network issue</strong>. Kindly{' '}
+                <strong>refresh the page</strong> and try signing in again.
+              </span>
+            </div>
+          )}
+
           {/* Trial days-remaining hint shown if available */}
           {trialBanner && (
             <div
@@ -721,7 +785,11 @@ const LoginPage: React.FC = () => {
               disabled={loading}
               className="btn-full btn-primary"
             >
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading
+                ? slowLogin
+                  ? 'Still working… please refresh'
+                  : 'Signing in...'
+                : 'Sign In'}
             </button>
           </form>
 

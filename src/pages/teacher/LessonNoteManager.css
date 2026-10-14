@@ -878,3 +878,48 @@
     gap: 12px;
   }
 }
+
+/* ==========================================================================
+   BADGE CONTRAST FIXES — deep blue theme
+   ========================================================================== */
+
+/* ---- AI GENERATED pill: deep blue gradient, white text ---- */
+.note-card .badge,
+.note-card .badge-info,
+.lesson-note-manager .badge,
+.lesson-note-manager .badge-info {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  padding: 5px 14px !important;
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.5px !important;
+  text-transform: uppercase !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
+  margin-top: 6px !important;
+}
+
+/* ---- Status pills on lesson note cards ---- */
+.note-status.draft {
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border: 1px solid #fcd34d !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.4px !important;
+}
+
+.note-status.published {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px !important;
+  text-transform: uppercase !important;
+  box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
+}

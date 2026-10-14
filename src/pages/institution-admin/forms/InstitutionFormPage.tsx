@@ -4,6 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { supabase, supabaseAdmin } from '../../../services/supabase/supabaseClient';
 import { useAuth } from '../../../contexts/AuthContext';
 import { FormPage } from '../../../components/common/FormPage';
+import {
+  makeStudentEmail,
+  generateSecurePassword,
+} from '../../../services/supabase/studentCredentials';
 
 type FormType = 'student' | 'class' | 'department' | 'level' | 'course' | 'subject' | 'teacher' | 'session';
 
@@ -15,40 +19,24 @@ interface InstitutionFormPageProps {
   institutionAbbreviation?: string;
 }
 
-// ============================================
-// PASSWORD WORD LISTS - NEUTRAL & INCLUSIVE
-// ============================================
-
-const ADJECTIVES = [
-  'Brave', 'Happy', 'Strong', 'Swift', 'Bold', 'Clever', 'Wise', 'Calm',
-  'Bright', 'Charming', 'Daring', 'Eager', 'Fierce', 'Gentle', 'Helpful',
-  'Jolly', 'Kind', 'Loyal', 'Merry', 'Noble', 'Patient', 'Quick', 'Radiant',
-  'Shining', 'Talented', 'Unique', 'Vibrant', 'Warm', 'Zealous', 'Amazing',
-  'Brilliant', 'Courageous', 'Diligent', 'Elegant', 'Faithful', 'Graceful',
-  'Honest', 'Inspired', 'Joyful', 'Keen', 'Lively', 'Magnificent', 'Neat',
-  'Optimistic', 'Peaceful', 'Quality', 'Reliable', 'Sincere', 'Thoughtful',
-  'Valiant', 'Worthy', 'Excellent', 'Superb', 'Terrific', 'Wonderful',
-  'Admirable', 'Creative', 'Dynamic', 'Empathetic', 'Fearless', 'Generous',
-  'Humble', 'Innovative', 'Just', 'Knowledgeable', 'Loving', 'Mighty',
-  'Nurturing', 'Open', 'Powerful', 'Radiant', 'Spirited', 'Triumphant',
-  'Understanding', 'Victorious', 'Winning', 'Youthful', 'Zesty'
-];
-
-const NOUNS = [
-  'Star', 'Moon', 'Sun', 'Sky', 'Cloud', 'Rainbow', 'Dawn', 'Dusk',
-  'Crystal', 'Gem', 'Jewel', 'Pearl', 'Diamond', 'Ruby', 'Sapphire', 'Emerald',
-  'River', 'Ocean', 'Mountain', 'Valley', 'Forest', 'Garden', 'Meadow', 'Haven',
-  'Dream', 'Hope', 'Joy', 'Peace', 'Love', 'Light', 'Grace', 'Glory',
-  'Truth', 'Wisdom', 'Knowledge', 'Justice', 'Valor', 'Honor', 'Pride', 'Glory',
-  'Faith', 'Trust', 'Unity', 'Power', 'Strength', 'Courage', 'Victory', 'Triumph',
-  'Tower', 'Castle', 'Palace', 'Temple', 'Bridge', 'Gate', 'Key', 'Crown',
-  'Knight', 'Hero', 'Champion', 'Guardian', 'Warrior', 'Scholar', 'Sage', 'Mystic',
-  'Blossom', 'Flower', 'Rose', 'Lily', 'Iris', 'Orchid', 'Lotus', 'Violet',
-  'Willow', 'Oak', 'Pine', 'Maple', 'Cedar', 'Birch', 'Holly', 'Ivy',
-  'Gold', 'Silver', 'Bronze', 'Crystal', 'Stone', 'Iron', 'Steel', 'Copper',
-  'Water', 'Fire', 'Earth', 'Wind', 'Thunder', 'Lightning', 'Aurora', 'Comet',
-  'Nova', 'Pulsar', 'Quasar', 'Nebula', 'Galaxy', 'Cosmos', 'Eclipse', 'Solstice'
-];
+/**
+ * Shape of the object returned by every handleSave* function.
+ * Only `success` is guaranteed; other fields are populated depending
+ * on which form was submitted.
+ */
+interface SaveResult {
+  success: boolean;
+  // ---- student ----
+  password?: string;
+  email?: string;
+  studentId?: string;
+  // ---- teacher ----
+  link?: string;
+  inviteCode?: string;
+  firstName?: string;
+  lastName?: string;
+  staffId?: string;
+}
 
 export const InstitutionFormPage = ({
   type,
@@ -59,14 +47,14 @@ export const InstitutionFormPage = ({
 }: InstitutionFormPageProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  
+
   const [formLoading, setFormLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [institutionId, setInstitutionId] = useState<string | null>(propInstitutionId || null);
   const [loadingInstitution, setLoadingInstitution] = useState(true);
   const [isStudentCreated, setIsStudentCreated] = useState(false);
-  
+
   // Fetched data states
   const [classes, setClasses] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -86,8 +74,6 @@ export const InstitutionFormPage = ({
   const [studentParentContact, setStudentParentContact] = useState('');
   const [studentParentEmail, setStudentParentEmail] = useState('');
   const [studentClassId, setStudentClassId] = useState('');
-  const [studentDepartmentId, setStudentDepartmentId] = useState('');
-  const [studentLevelId, setStudentLevelId] = useState('');
   const [studentAdmissionNumber, setStudentAdmissionNumber] = useState('');
   const [studentMatricNumber, setStudentMatricNumber] = useState('');
   const [studentPassword, setStudentPassword] = useState('');
@@ -136,16 +122,6 @@ export const InstitutionFormPage = ({
   const [sessionStartDate, setSessionStartDate] = useState('');
   const [sessionEndDate, setSessionEndDate] = useState('');
   const [sessionIsCurrent, setSessionIsCurrent] = useState(false);
-
-  // ============================================
-  // GENERATE SECURE PASSWORD - Option 1: Adjective + Noun + Number
-  // ============================================
-  const generateSecurePassword = (): string => {
-    const adjective = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
-    const noun = NOUNS[Math.floor(Math.random() * NOUNS.length)];
-    const number = Math.floor(10 + Math.random() * 89); // 10-99
-    return `${adjective}${noun}${number}`;
-  };
 
   // ============================================
   // GENERATE INVITE CODE
@@ -207,7 +183,7 @@ export const InstitutionFormPage = ({
   }, [propInstitutionId, user]);
 
   // ============================================
-  // FETCH INSTITUTION ABBREVIATION & DATA
+  // FETCH INSTITUTION ABBREVIATION
   // ============================================
   useEffect(() => {
     const fetchInstitutionData = async () => {
@@ -245,7 +221,7 @@ export const InstitutionFormPage = ({
       }
 
       setLoadingData(true);
-      
+
       try {
         console.log('📚 Fetching form data for institution:', institutionId);
 
@@ -291,7 +267,7 @@ export const InstitutionFormPage = ({
         if (!sessionsError) {
           setAcademicSessions(sessionsData || []);
           console.log('📚 Academic sessions loaded:', sessionsData?.length || 0);
-          
+
           if (sessionsData && sessionsData.length > 0 && !classSessionId) {
             const current = sessionsData.find((s: any) => s.is_current);
             setClassSessionId(current?.id || sessionsData[0]?.id || '');
@@ -319,19 +295,14 @@ export const InstitutionFormPage = ({
     return `${abbr}-${classCode}-${number}`;
   };
 
-  const generateStudentEmail = (firstName: string, lastName: string) => {
-    const random = Math.floor(1000 + Math.random() * 9000);
-    return `${firstName.toLowerCase()}.${lastName.toLowerCase()}.${random}@justcbt.com`;
-  };
-
   // ============================================
   // PDF DOWNLOAD FUNCTION
   // ============================================
   const downloadPDF = () => {
     if (!printRef.current) return;
-    
+
     const printContent = printRef.current.innerHTML;
-    
+
     const win = window.open('', '_blank', 'width=800,height=600');
     if (!win) {
       alert('Please allow popups to download PDF');
@@ -440,14 +411,37 @@ export const InstitutionFormPage = ({
   // NAVIGATE TO STUDENTS PAGE
   // ============================================
   const navigateToStudents = () => {
-    navigate('/institution-admin/students');
+    navigate('/institution-admin?tab=students');
   };
 
   // ============================================
   // SAVE HANDLERS
   // ============================================
-  
-  const handleSaveStudent = async () => {
+
+  const handleAddAnotherStudent = () => {
+    // Reset the "created" flags so the form shows again
+    setIsStudentCreated(false);
+    setShowStudentCredentials(false);
+    setStudentPassword('');
+    setGeneratedStudentId('');
+    // Reset the fields the admin will want to re-enter
+    setStudentFirstName('');
+    setStudentLastName('');
+    setStudentEmail('');
+    setStudentGender('Male');
+    setStudentDob('');
+    setStudentParentContact('');
+    setStudentParentEmail('');
+    setStudentClassId('');
+    setStudentAdmissionNumber('');
+    setStudentMatricNumber('');
+    setError(null);
+    setSuccessMessage(null);
+    // Stay on /institution-admin/forms/student — no navigation needed
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveStudent = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!studentFirstName || !studentLastName) {
       throw new Error('First name and last name are required');
@@ -455,7 +449,7 @@ export const InstitutionFormPage = ({
 
     let classObj = null;
     if (studentClassId) {
-      classObj = classes.find(c => c.id === studentClassId);
+      classObj = classes.find((c) => c.id === studentClassId);
       if (!classObj) {
         throw new Error('Selected class not found');
       }
@@ -475,21 +469,25 @@ export const InstitutionFormPage = ({
     const studentCount = existingStudents?.length || 0;
     const studentId = generateStudentId(classObj, studentCount);
 
-    // ✅ Using Option 1: Adjective + Noun + Number
+    // ✅ Generate email + password EXACTLY ONCE
     const password = generateSecurePassword();
-    
-    const email = studentEmail || generateStudentEmail(studentFirstName, studentLastName);
-    
+    const { email: generatedEmail } = makeStudentEmail(
+      studentFirstName,
+      studentLastName,
+      institutionAbbr
+    );
+    const email = studentEmail?.trim() || generatedEmail;
+
     let userId: string;
-    
+
     console.log('📧 Creating student with email:', email);
     console.log('🆔 Student ID:', studentId);
     console.log('🔑 Password:', password);
 
     try {
       const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-        email: email,
-        password: password,
+        email,
+        password,
         email_confirm: true,
         user_metadata: {
           first_name: studentFirstName,
@@ -502,8 +500,8 @@ export const InstitutionFormPage = ({
       if (authError) {
         console.log('🔄 Falling back to regular signup...');
         const { data: fallbackData, error: fallbackError } = await supabase.auth.signUp({
-          email: email,
-          password: password,
+          email,
+          password,
           options: {
             data: {
               first_name: studentFirstName,
@@ -527,7 +525,7 @@ export const InstitutionFormPage = ({
     }
 
     // Wait a moment for the user to be fully created
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
     // Create profile
     const { data: existingProfile } = await supabase
@@ -545,21 +543,21 @@ export const InstitutionFormPage = ({
           role: 'student',
           first_name: studentFirstName,
           last_name: studentLastName,
-          email: email,
+          email,
           is_active: true,
         });
 
       if (profileError) throw new Error(`Profile error: ${profileError.message}`);
     }
 
-    // Create student record
+    // Create student record — same email + password
     const studentData: any = {
       profile_id: userId,
       institution_id: institutionId,
       student_id: studentId,
       first_name: studentFirstName,
       last_name: studentLastName,
-      email: email,
+      email,
       temp_password: password,
       gender: studentGender,
       is_active: true,
@@ -576,15 +574,17 @@ export const InstitutionFormPage = ({
     const { error: studentError } = await supabase.from('students').insert(studentData);
     if (studentError) throw new Error(`Student error: ${studentError.message}`);
 
+    // ✅ Persist ALL the exact values to state — popup reads these
     setGeneratedStudentId(studentId);
     setStudentPassword(password);
+    setStudentEmail(email);
     setShowStudentCredentials(true);
     setIsStudentCreated(true);
 
     return { success: true, password, email, studentId };
   };
 
-  const handleSaveClass = async () => {
+  const handleSaveClass = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!className) throw new Error('Class name is required');
 
@@ -601,7 +601,7 @@ export const InstitutionFormPage = ({
     return { success: true };
   };
 
-  const handleSaveDepartment = async () => {
+  const handleSaveDepartment = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!departmentName) throw new Error('Department name is required');
 
@@ -616,7 +616,7 @@ export const InstitutionFormPage = ({
     return { success: true };
   };
 
-  const handleSaveLevel = async () => {
+  const handleSaveLevel = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!levelName) throw new Error('Level name is required');
 
@@ -631,7 +631,7 @@ export const InstitutionFormPage = ({
     return { success: true };
   };
 
-  const handleSaveCourse = async () => {
+  const handleSaveCourse = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!courseCode || !courseTitle) throw new Error('Course code and title are required');
 
@@ -650,7 +650,7 @@ export const InstitutionFormPage = ({
     return { success: true };
   };
 
-  const handleSaveSubject = async () => {
+  const handleSaveSubject = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!subjectName) throw new Error('Subject name is required');
 
@@ -665,65 +665,53 @@ export const InstitutionFormPage = ({
     return { success: true };
   };
 
-  // ============================================
-  // SIMPLIFIED: HANDLE SAVE TEACHER - ONLY GENERATES INVITATION
-  // ============================================
-  const handleSaveTeacher = async () => {
+  const handleSaveTeacher = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!teacherFirstName || !teacherLastName) {
       throw new Error('First name and last name are required');
     }
-  
-    const email = teacherEmail || `${teacherFirstName.toLowerCase()}.${teacherLastName.toLowerCase()}@justcbt.com`;
+
+    const email =
+      teacherEmail ||
+      `${teacherFirstName.toLowerCase()}.${teacherLastName.toLowerCase()}@justcbtai.com`;
     const staffId = teacherStaffId || `TCH-${Date.now().toString().slice(-6)}`;
-  
-    // Generate invitation code
+
     const inviteCode = generateInviteCode();
     const fullLink = `${window.location.origin}/accept-invitation?token=${inviteCode}`;
-  
-    // Create invitation link in the database
-    // Only use columns that exist in your invite_links table
-    const { data, error } = await supabase
+
+    // We only need `error` here — the values we care about are already local
+    const { error } = await supabase
       .from('invite_links')
       .insert({
         institution_id: institutionId,
         invite_code: inviteCode,
         full_link: fullLink,
         created_by: user?.id,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         status: 'active',
         role: 'teacher',
-        // Don't use metadata - use actual columns if they exist
-        // If you have these columns in your table, uncomment them:
-        // first_name: teacherFirstName,
-        // last_name: teacherLastName,
-        // email: email,
-        // staff_id: staffId,
-      })
-      .select()
-      .single();
-  
+      });
+
     if (error) {
       console.error('❌ Error creating invitation:', error);
       throw new Error(`Failed to create invitation: ${error.message}`);
     }
-  
-    return { 
-      success: true, 
-      link: fullLink, 
+
+    return {
+      success: true,
+      link: fullLink,
       inviteCode,
       email,
       firstName: teacherFirstName,
       lastName: teacherLastName,
-      staffId
+      staffId,
     };
   };
 
-  const handleSaveSession = async () => {
+  const handleSaveSession = async (): Promise<SaveResult> => {
     if (!institutionId) throw new Error('Institution ID not found');
     if (!sessionName) throw new Error('Session name is required');
 
-    // If this session is marked as current, unmark others
     if (sessionIsCurrent) {
       const { error: updateError } = await supabase
         .from('academic_sessions')
@@ -751,7 +739,6 @@ export const InstitutionFormPage = ({
   // MAIN SAVE HANDLER
   // ============================================
   const handleSave = async () => {
-    // If student is already created, navigate to students page
     if (isStudentCreated && type === 'student') {
       navigateToStudents();
       return;
@@ -768,35 +755,18 @@ export const InstitutionFormPage = ({
     setShowStudentCredentials(false);
 
     try {
-      let result = null;
+      let result: SaveResult | null = null;
 
       switch (type) {
-        case 'student':
-          result = await handleSaveStudent();
-          break;
-        case 'class':
-          result = await handleSaveClass();
-          break;
-        case 'department':
-          result = await handleSaveDepartment();
-          break;
-        case 'level':
-          result = await handleSaveLevel();
-          break;
-        case 'course':
-          result = await handleSaveCourse();
-          break;
-        case 'subject':
-          result = await handleSaveSubject();
-          break;
-        case 'teacher':
-          result = await handleSaveTeacher();
-          break;
-        case 'session':
-          result = await handleSaveSession();
-          break;
-        default:
-          throw new Error('Unknown form type');
+        case 'student':     result = await handleSaveStudent();     break;
+        case 'class':       result = await handleSaveClass();       break;
+        case 'department':  result = await handleSaveDepartment();  break;
+        case 'level':       result = await handleSaveLevel();       break;
+        case 'course':      result = await handleSaveCourse();      break;
+        case 'subject':     result = await handleSaveSubject();     break;
+        case 'teacher':     result = await handleSaveTeacher();     break;
+        case 'session':     result = await handleSaveSession();     break;
+        default:            throw new Error('Unknown form type');
       }
 
       if (result) {
@@ -813,7 +783,7 @@ export const InstitutionFormPage = ({
             `Email: ${result.email}\n` +
             `Password: ${result.password}`
           );
-          setSuccessMessage(prev => prev + '\n📋 Credentials copied to clipboard!');
+          setSuccessMessage((prev) => (prev ?? '') + '\n📋 Credentials copied to clipboard!');
           setIsStudentCreated(true);
         } else if (type === 'teacher' && result.link) {
           setSuccessMessage(
@@ -828,14 +798,13 @@ export const InstitutionFormPage = ({
             `Staff ID: ${result.staffId}\n` +
             `Invitation Link: ${result.link}`
           );
-          setSuccessMessage(prev => prev + '\n📋 Invitation link copied to clipboard!');
+          setSuccessMessage((prev) => (prev ?? '') + '\n📋 Invitation link copied to clipboard!');
         } else {
           setSuccessMessage(`✅ ${getTitle()} saved successfully!`);
         }
-        
+
         if (onSuccess) onSuccess();
-        
-        // Navigate back for non-student and non-teacher forms
+
         if (type !== 'student' && type !== 'teacher') {
           setTimeout(() => navigate(-1), 2000);
         }
@@ -889,12 +858,8 @@ export const InstitutionFormPage = ({
   };
 
   const getSaveButtonLabel = () => {
-    if (type === 'student' && isStudentCreated) {
-      return '✅ Done';
-    }
-    if (type === 'teacher') {
-      return '📨 Generate Invitation';
-    }
+    if (type === 'student' && isStudentCreated) return '✅ Done';
+    if (type === 'teacher') return '📨 Generate Invitation';
     return 'Save';
   };
 
@@ -903,24 +868,15 @@ export const InstitutionFormPage = ({
   // ============================================
   const renderFormContent = () => {
     switch (type) {
-      case 'student':
-        return renderStudentForm();
-      case 'class':
-        return renderClassForm();
-      case 'department':
-        return renderDepartmentForm();
-      case 'level':
-        return renderLevelForm();
-      case 'course':
-        return renderCourseForm();
-      case 'subject':
-        return renderSubjectForm();
-      case 'teacher':
-        return renderTeacherForm();
-      case 'session':
-        return renderSessionForm();
-      default:
-        return <p>Unknown form type</p>;
+      case 'student': return renderStudentForm();
+      case 'class': return renderClassForm();
+      case 'department': return renderDepartmentForm();
+      case 'level': return renderLevelForm();
+      case 'course': return renderCourseForm();
+      case 'subject': return renderSubjectForm();
+      case 'teacher': return renderTeacherForm();
+      case 'session': return renderSessionForm();
+      default: return <p>Unknown form type</p>;
     }
   };
 
@@ -930,12 +886,11 @@ export const InstitutionFormPage = ({
   const renderStudentForm = () => {
     const isSecondary = studentType === 'secondary';
 
-    // If student is created, show only credentials and done button
     if (isStudentCreated && showStudentCredentials) {
       return (
         <>
-          <div className="form-hint success" style={{ 
-            background: '#dcfce7', 
+          <div className="form-hint success" style={{
+            background: '#dcfce7',
             borderLeftColor: '#22c55e',
             padding: '16px',
             borderRadius: '8px',
@@ -962,11 +917,11 @@ export const InstitutionFormPage = ({
                 </div>
                 <div className="info-row">
                   <span className="label">Class</span>
-                  <span className="value">{classes.find(c => c.id === studentClassId)?.name || 'N/A'}</span>
+                  <span className="value">{classes.find((c) => c.id === studentClassId)?.name || 'N/A'}</span>
                 </div>
                 <div className="info-row">
                   <span className="label">Email</span>
-                  <span className="value">{studentEmail || generateStudentEmail(studentFirstName, studentLastName)}</span>
+                  <span className="value">{studentEmail}</span>
                 </div>
                 <div className="info-row" style={{ borderBottom: 'none' }}>
                   <span className="label">Password</span>
@@ -979,8 +934,8 @@ export const InstitutionFormPage = ({
             </div>
           </div>
 
-          {/* Display credentials */}
-          <div style={{ 
+          {/* Display credentials — same values as DB */}
+          <div style={{
             background: '#f8fcff',
             border: '1px solid #0284c7',
             borderRadius: '8px',
@@ -990,24 +945,27 @@ export const InstitutionFormPage = ({
             <div style={{ display: 'grid', gap: '8px' }}>
               <div><strong>👤 Student:</strong> {studentFirstName} {studentLastName}</div>
               <div><strong>🆔 Student ID:</strong> {generatedStudentId}</div>
-              <div><strong>📧 Email:</strong> {studentEmail || generateStudentEmail(studentFirstName, studentLastName)}</div>
-              <div><strong>🔑 Password:</strong> <span style={{ 
-                background: '#fef3c7', 
-                padding: '2px 8px', 
-                borderRadius: '4px',
-                fontFamily: 'monospace',
-                fontWeight: 'bold'
-              }}>{studentPassword}</span></div>
+              <div><strong>📧 Email:</strong> {studentEmail}</div>
+              <div>
+                <strong>🔑 Password:</strong>{' '}
+                <span style={{
+                  background: '#fef3c7',
+                  padding: '2px 8px',
+                  borderRadius: '4px',
+                  fontFamily: 'monospace',
+                  fontWeight: 'bold'
+                }}>{studentPassword}</span>
+              </div>
             </div>
-            
+
             <div style={{ marginTop: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => {
-                  const creds = 
+                  const creds =
                     `Student: ${studentFirstName} ${studentLastName}\n` +
                     `Student ID: ${generatedStudentId}\n` +
-                    `Email: ${studentEmail || generateStudentEmail(studentFirstName, studentLastName)}\n` +
+                    `Email: ${studentEmail}\n` +
                     `Password: ${studentPassword}`;
                   navigator.clipboard.writeText(creds);
                   setSuccessMessage('📋 Credentials copied to clipboard!');
@@ -1037,15 +995,30 @@ export const InstitutionFormPage = ({
                   fontSize: '0.9rem'
                 }}
               >
-                📥 Download PDF
+                🖨️ Download PDF
               </button>
+
+                <button
+                  type="button"
+                  onClick={handleAddAnotherStudent}
+                  style={{
+                    padding: '8px 16px',
+                    background: '#059669',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.9rem'
+                  }}
+                >
+                  ➕ Add Another Student
+                </button>
             </div>
           </div>
         </>
       );
     }
 
-    // Show form for new student
     return (
       <>
         <div className="form-row">
@@ -1516,8 +1489,8 @@ export const InstitutionFormPage = ({
           <p style={{ color: '#475569' }}>
             {error || 'Could not find your institution. Please contact support.'}
           </p>
-          <button 
-            className="btn-primary" 
+          <button
+            className="btn-primary"
             onClick={() => navigate(-1)}
             style={{ marginTop: '16px' }}
           >
@@ -1541,8 +1514,8 @@ export const InstitutionFormPage = ({
         <div className="form-hint danger">{error}</div>
       )}
       {successMessage && !isStudentCreated && (
-        <div className="form-hint success" style={{ 
-          background: '#dcfce7', 
+        <div className="form-hint success" style={{
+          background: '#dcfce7',
           borderLeftColor: '#22c55e',
           padding: '12px 16px',
           borderRadius: '8px',
@@ -1558,3 +1531,5 @@ export const InstitutionFormPage = ({
     </FormPage>
   );
 };
+
+export default InstitutionFormPage;

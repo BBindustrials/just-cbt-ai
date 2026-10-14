@@ -40,10 +40,13 @@ class AIService {
     if (!userId) return;
 
     try {
+      // Strip any huge document text before logging so the row stays small
+      const { sourceDocumentText, ...loggableConfig } = config as any;
+
       await supabase.from('generation_logs').insert({
         user_id: userId,
         generation_type: type,
-        input_config: config,
+        input_config: loggableConfig,
         output_summary: success
           ? {
               content_length: result?.content?.length || 0,
@@ -63,14 +66,6 @@ class AIService {
 
   /**
    * Extract the first complete JSON object/array from a response.
-   *
-   * This scanner understands:
-   * - quoted strings
-   * - escaped characters
-   * - nested objects
-   * - nested arrays
- *
-   * It does NOT modify the content inside strings.
    */
   private extractJSON(content: string): string {
     const cleaned = content
@@ -157,20 +152,6 @@ class AIService {
 
   /**
    * Remove trailing commas only when they occur OUTSIDE strings.
-   *
-   * Example:
-   *
-   * {
-   *   "answer": "A",
-   * }
-   *
-   * becomes:
-   *
-   * {
-   *   "answer": "A"
-   * }
-   *
-   * Importantly, commas inside question text are untouched.
    */
   private removeTrailingCommas(json: string): string {
     let result = '';
@@ -210,17 +191,11 @@ class AIService {
       if (char === ',') {
         let nextIndex = i + 1;
 
-        while (
-          nextIndex < json.length &&
-          /\s/.test(json[nextIndex])
-        ) {
+        while (nextIndex < json.length && /\s/.test(json[nextIndex])) {
           nextIndex++;
         }
 
-        if (
-          json[nextIndex] === '}' ||
-          json[nextIndex] === ']'
-        ) {
+        if (json[nextIndex] === '}' || json[nextIndex] === ']') {
           continue;
         }
       }
@@ -234,32 +209,6 @@ class AIService {
   /**
    * Escape backslashes inside JSON strings when the AI has produced
    * LaTeX using single backslashes.
-   *
-   * Example raw AI JSON:
-   *
-   * "Use \(\sin 60^\circ\)"
-   *
-   * is not valid JSON because \s and \c are not valid JSON escapes.
-   *
-   * We convert the JSON representation safely to:
-   *
-   * "Use \\(\\sin 60^\\circ\\)"
-   *
-   * WITHOUT changing the resulting JavaScript string.
-   *
-   * Existing valid JSON escapes such as:
-   *
-   * \n
-   * \r
-   * \t
-   * \"
-   * \\
-   * \/
-   * \b
-   * \f
-   * \uXXXX
-   *
-   * are preserved.
    */
   private repairInvalidJSONBackslashes(json: string): string {
     let result = '';
@@ -292,15 +241,6 @@ class AIService {
       }
 
       if (escaped) {
-        /*
-         * We reached the character immediately after a backslash.
-         *
-         * If it is a valid JSON escape, keep it.
-         *
-         * Otherwise the previous backslash was probably intended
-         * to be a LaTeX backslash.
-         */
-
         if (validSimpleEscapes.has(char)) {
           result += char;
         } else if (char === 'u') {
@@ -309,31 +249,12 @@ class AIService {
           if (/^[0-9a-fA-F]{4}$/.test(unicodeSequence)) {
             result += char;
           } else {
-            /*
-             * Invalid \u sequence.
-             *
-             * Preserve the literal LaTeX-style backslash.
-             */
             result = result.slice(0, -1);
             result += '\\\\';
             result += char;
           }
         } else {
-          /*
-           * This is the important LaTeX case.
-           *
-           * Example:
-           *
-           * \frac
-           * \sqrt
-           * \sin
-           * \cos
-           * \theta
-           * \circ
-           *
-           * We need two backslashes in the JSON source so that
-           * JSON.parse() produces one backslash in JavaScript.
-           */
+          // LaTeX case — double the backslash so JSON.parse gives us one
           result = result.slice(0, -1);
           result += '\\\\';
           result += char;
@@ -362,228 +283,294 @@ class AIService {
   /**
    * Parse AI-generated JSON.
    *
-   * IMPORTANT:
-   *
-   * This method does NOT:
-   *
-   * - restore LaTeX
-   * - convert frac to \frac
-   * - convert sqrt to \sqrt
-   * - convert sin to \sin
-   * - remove whitespace
-   * - modify question text
-   * - modify option text
-   *
-   * Its responsibility is ONLY to obtain the JSON object.
+   * Multi-step recovery:
+   *   1. Try as-is.
+   *   2. Remove trailing commas.
+   *   3. Repair LaTeX backslashes.
+   *   4. As a last resort, try to salvage any complete top-level
+   *      objects from a truncated array.
    */
   private parseJSON(content: string): any {
-    const extracted = this.extractJSON(content);
+    // Was this response truncated by the model hitting max_tokens?
+    const wasTruncated =
+      /"finish_reason"\s*:\s*"length"/.test(content) ||
+      !content.trimEnd().endsWith(']') &&
+        !content.trimEnd().endsWith('}') &&
+        (content.match(/\[/g)?.length || 0) > (content.match(/\]/g)?.length || 0);
 
-    /*
-     * First attempt:
-     *
-     * The AI produced valid JSON.
-     *
-     * Do not touch it.
-     */
+    let extracted: string;
+    try {
+      extracted = this.extractJSON(content);
+    } catch (err: any) {
+      // If we can't even find the start of JSON, try the salvage path
+      const salvaged = this.salvageTruncatedArray(content);
+      if (salvaged) return salvaged;
+      throw err;
+    }
+
+    // Attempt 1 — as-is
     try {
       return JSON.parse(extracted);
     } catch {
-      // Continue to controlled repair.
+      /* continue */
     }
 
-    /*
-     * Second attempt:
-     *
-     * Remove trailing commas outside strings.
-     */
-    const withoutTrailingCommas =
-      this.removeTrailingCommas(extracted);
+    // Attempt 2 — strip trailing commas
+    const withoutTrailingCommas = this.removeTrailingCommas(extracted);
 
     try {
       return JSON.parse(withoutTrailingCommas);
     } catch {
-      // Continue to controlled backslash repair.
+      /* continue */
     }
 
-    /*
-     * Third attempt:
-     *
-     * Some models occasionally emit LaTeX using single backslashes
-     * inside JSON strings.
-     */
-    const repairedBackslashes =
-      this.repairInvalidJSONBackslashes(
-        withoutTrailingCommas
-      );
+    // Attempt 3 — repair LaTeX backslashes
+    const repairedBackslashes = this.repairInvalidJSONBackslashes(
+      withoutTrailingCommas
+    );
 
     try {
       return JSON.parse(repairedBackslashes);
-    } catch (error) {
-      console.error(
-        '❌ Unable to parse AI JSON response.',
-        error
-      );
+    } catch {
+      /* continue */
+    }
 
-      console.error(
-        'Raw extracted JSON:',
-        extracted
-      );
+    // Attempt 4 — truncation salvage
+    const salvaged = this.salvageTruncatedArray(content);
+    if (salvaged) {
+      if (wasTruncated) {
+        console.warn(
+          `⚠️ AI response was truncated. Salvaged ${salvaged.length} complete question(s).`
+        );
+      }
+      return salvaged;
+    }
 
+    console.error('❌ Unable to parse AI JSON response.');
+    console.error('Raw extracted JSON:', extracted);
+
+    throw new Error(
+      wasTruncated
+        ? `AI response was cut off before finishing. Please try again with fewer questions (e.g., 5 at a time).`
+        : `Failed to parse AI JSON response. Content length: ${content.length}`
+    );
+  }
+
+  /**
+   * Salvage any complete top-level objects from a truncated JSON array.
+   * Returns null if nothing usable was found.
+   *
+   * Strategy:
+   *   - Find the first "[".
+   *   - Walk characters tracking brace depth and string state.
+   *   - Every time depth returns to 0 while inside the outer array,
+   *     we've completed one top-level object. Slice it, parse it,
+   *     push to results.
+   */
+  private salvageTruncatedArray(content: string): any[] | null {
+    const cleaned = content
+      .replace(/```json/gi, '')
+      .replace(/```/g, '')
+      .trim();
+
+    const arrayStart = cleaned.indexOf('[');
+    if (arrayStart === -1) return null;
+
+    const items: any[] = [];
+    let depth = 0;
+    let insideString = false;
+    let escaped = false;
+    let objectStart = -1;
+
+    for (let i = arrayStart + 1; i < cleaned.length; i++) {
+      const char = cleaned[i];
+
+      if (insideString) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (char === '\\') {
+          escaped = true;
+          continue;
+        }
+        if (char === '"') {
+          insideString = false;
+        }
+        continue;
+      }
+
+      if (char === '"') {
+        insideString = true;
+        continue;
+      }
+
+      if (char === '{') {
+        if (depth === 0) {
+          objectStart = i;
+        }
+        depth++;
+        continue;
+      }
+
+      if (char === '}') {
+        depth--;
+        if (depth === 0 && objectStart !== -1) {
+          const objStr = cleaned.substring(objectStart, i + 1);
+          // Try parsing this single object with the same recovery steps
+          const tryParse = (s: string) => {
+            try {
+              return JSON.parse(s);
+            } catch {
+              return null;
+            }
+          };
+          const cleaned1 = this.removeTrailingCommas(objStr);
+          const cleaned2 = this.repairInvalidJSONBackslashes(cleaned1);
+
+          const parsed =
+            tryParse(objStr) ?? tryParse(cleaned1) ?? tryParse(cleaned2);
+
+          if (parsed && typeof parsed === 'object') {
+            items.push(parsed);
+          }
+          objectStart = -1;
+        }
+        continue;
+      }
+    }
+
+    return items.length > 0 ? items : null;
+  }
+
+  /**
+   * Core OpenRouter call. Isolated so the batching layer can reuse it.
+   */
+  private async callOpenRouter(
+    systemMessage: string,
+    userMessage: string,
+    opts: {
+      temperature?: number;
+      maxTokens?: number;
+      jsonMode?: boolean;
+    } = {}
+  ): Promise<{
+    rawContent: string;
+    finishReason: string;
+    tokens: number;
+    model: string;
+  }> {
+    const model = 'google/gemini-2.5-flash-lite';
+
+    const body: any = {
+      model,
+      messages: [
+        { role: 'system', content: systemMessage },
+        { role: 'user', content: userMessage },
+      ],
+      temperature: opts.temperature ?? 0.3,
+      max_tokens: opts.maxTokens ?? 16000,
+    };
+
+    // Ask OpenRouter/Gemini for guaranteed JSON where supported.
+    // Some providers silently ignore this — the recovery code above
+    // handles those cases.
+    if (opts.jsonMode) {
+      body.response_format = { type: 'json_object' };
+    }
+
+    const response = await fetch(this.baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+        'HTTP-Referer': window.location.origin,
+        'X-Title': 'JustCBT',
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
       throw new Error(
-        `Failed to parse AI JSON response. Content length: ${content.length}`
+        `API Error: ${response.status} - ${
+          errorData.error?.message || 'Unknown error'
+        }`
       );
     }
+
+    const data = await response.json();
+
+    return {
+      rawContent: data.choices?.[0]?.message?.content || '',
+      finishReason: data.choices?.[0]?.finish_reason || 'stop',
+      tokens: data.usage?.total_tokens || 0,
+      model: data.model || model,
+    };
   }
 
   /**
    * Generate AI content.
    */
   async generate(
-    type:
-      | 'lesson_note'
-      | 'lesson_plan'
-      | 'mcq'
-      | 'theory',
+    type: 'lesson_note' | 'lesson_plan' | 'mcq' | 'theory',
     config: PromptConfig,
     userId?: string
   ): Promise<AIGenerationResult> {
     const startTime = Date.now();
     const prompt = getPrompt(type);
+    const isJson = prompt.format === 'json';
 
     try {
       const systemMessage = prompt.system;
       const userMessage = prompt.user(config);
 
-      console.log(
-        `🤖 Generating ${type} with Gemini 2.5 Flash Lite...`
-      );
-
+      console.log(`🤖 Generating ${type} with Gemini 2.5 Flash Lite...`);
       console.log(
         '📝 User Prompt:',
         userMessage.substring(0, 300) + '...'
       );
 
-      const model = 'google/gemini-2.5-flash-lite';
-
-      const response = await fetch(this.baseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
-          'HTTP-Referer': window.location.origin,
-          'X-Title': 'JustCBT',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: systemMessage,
-            },
-            {
-              role: 'user',
-              content: userMessage,
-            },
-          ],
-          temperature: 0.5,
-          max_tokens: 8000,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-
-        const errorMsg =
-          `API Error: ${response.status} - ` +
-          `${errorData.error?.message || 'Unknown error'}`;
-
-        await this.logGeneration(
-          userId,
-          type,
-          config,
-          null,
-          false,
-          errorMsg
-        );
-
-        throw new Error(errorMsg);
-      }
-
-      const data = await response.json();
-
-      const rawContent =
-        data.choices?.[0]?.message?.content || '';
+      const { rawContent, finishReason, tokens, model } =
+        await this.callOpenRouter(systemMessage, userMessage, {
+          temperature: 0.3,
+          maxTokens: 16000,
+          jsonMode: isJson,
+        });
 
       if (!rawContent) {
-        throw new Error(
-          'AI returned an empty response'
-        );
+        throw new Error('AI returned an empty response');
       }
+
+      console.log(
+        `📊 Finish reason: ${finishReason} · tokens: ${tokens}`
+      );
 
       let parsedContent: any = rawContent;
 
-      /*
-       * Parse only when the prompt explicitly requests JSON.
-       */
-      if (prompt.format === 'json') {
+      if (isJson) {
         parsedContent = this.parseJSON(rawContent);
       }
 
-      /*
-       * IMPORTANT:
-       *
-       * JSON.stringify is used only to serialize the parsed
-       * object back into a transportable string.
-       *
-       * It does NOT mean that the UI should display this string
-       * directly as Markdown forever. The next layer will receive
-       * the actual parsed data and render its individual fields.
-       */
       const result: AIGenerationResult = {
         content:
           typeof parsedContent === 'string'
             ? parsedContent
-            : JSON.stringify(
-                parsedContent,
-                null,
-                2
-              ),
-
+            : JSON.stringify(parsedContent, null, 2),
         metadata: {
-          tokens:
-            data.usage?.total_tokens || 0,
-
-          model:
-            data.model || model,
-
-          time:
-            Date.now() - startTime,
+          tokens,
+          model,
+          time: Date.now() - startTime,
         },
       };
 
-      await this.logGeneration(
-        userId,
-        type,
-        config,
-        result,
-        true
-      );
+      await this.logGeneration(userId, type, config, result, true);
 
-      console.log(
-        `✅ Generation successful with ${model}`
-      );
-
-      console.log(
-        `📊 Tokens: ${result.metadata.tokens}`
-      );
+      console.log(`✅ Generation successful with ${model}`);
 
       return result;
     } catch (error: any) {
-      console.error(
-        '❌ Generation error:',
-        error
-      );
+      console.error('❌ Generation error:', error);
 
       await this.logGeneration(
         userId,
@@ -594,31 +581,19 @@ class AIService {
         error.message
       );
 
-      throw new Error(
-        `Failed to generate: ${error.message}`
-      );
+      throw new Error(`Failed to generate: ${error.message}`);
     }
   }
 
   /**
    * Fallback generation.
-   *
-   * Kept for API compatibility with the rest of the application.
    */
   async generateWithFallback(
-    type:
-      | 'lesson_note'
-      | 'lesson_plan'
-      | 'mcq'
-      | 'theory',
+    type: 'lesson_note' | 'lesson_plan' | 'mcq' | 'theory',
     config: PromptConfig,
     userId?: string
   ): Promise<AIGenerationResult> {
-    return this.generate(
-      type,
-      config,
-      userId
-    );
+    return this.generate(type, config, userId);
   }
 }
 

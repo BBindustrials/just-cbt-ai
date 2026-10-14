@@ -40,7 +40,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       /(?<!\\)\bfrac\s*\{([^{}]*)\}\s*,\s*\{([^{}]*)\}/g,
       '\\frac{$1}{$2}'
     );
-    // Fix: Remove extra backslashes before numbers
+    // Remove extra backslashes
     result = result.replace(/\\\\/g, '\\');
     return result;
   };
@@ -121,36 +121,29 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
 
   const fixMathFractions = (text: string): string => {
     let result = text;
-    
-    result = result.replace(
-      /(\\frac\{[^{}]*\}\{[^{}]*\})\s*\/\s*(\d+|\{[^{}]*\})/g,
-      (match, fraction, rest) => {
-        return fraction;
-      }
-    );
 
-
+    // Handle the specific case of \frac{\sqrt{...}}, {...}
     result = result.replace(
       /\\frac\{\\sqrt\{([^}]*)\}\},\s*\{([^}]*)\}/g,
       '\\frac{\\sqrt{$1}}{$2}'
     );
 
-    // Fix: Remove extra backslashes that cause issues
+    // Remove extra backslashes that cause issues
     result = result.replace(/\\\\/g, '\\');
-    
+
     return result;
   };
 
-  const wrapStandaloneFractions = (
-    text: string
-  ): string => {
+  const wrapStandaloneFractions = (text: string): string => {
     let result = '';
     let cursor = 0;
 
     while (cursor < text.length) {
       const slashFracIndex = text.indexOf('\\frac', cursor);
       const plainFracMatch = text.slice(cursor).match(/(?<![A-Za-z\\])frac\b/);
-      const plainFracIndex = plainFracMatch ? cursor + plainFracMatch.index! : -1;
+      const plainFracIndex = plainFracMatch
+        ? cursor + plainFracMatch.index!
+        : -1;
 
       let index = -1;
       let commandLength = 0;
@@ -181,11 +174,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       if (isInsideMath(text, index)) {
         const command = text.slice(index, index + commandLength);
         let current = index + commandLength;
-        
+
         while (current < text.length && /\s/.test(text[current])) {
           current++;
         }
-        
+
         if (text[current] === '{') {
           const numerator = readBraceGroup(text, current);
           if (numerator) {
@@ -202,7 +195,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             if (text[current] === '{') {
               const denominator = readBraceGroup(text, current);
               if (denominator) {
-                const normalizedFraction = `\\frac{${normalizeFraction(numerator.content)}}{${normalizeFraction(denominator.content)}}`;
+                const normalizedFraction = `\\frac{${normalizeFraction(
+                  numerator.content
+                )}}{${normalizeFraction(denominator.content)}}`;
                 result += normalizedFraction;
                 cursor = denominator.end;
                 continue;
@@ -210,7 +205,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             }
           }
         }
-        
+
         result += command;
         cursor = index + commandLength;
         continue;
@@ -262,7 +257,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
         continue;
       }
 
-      const normalizedFraction = `\\frac{${normalizeFraction(numerator.content)}}{${normalizeFraction(denominator.content)}}`;
+      const normalizedFraction = `\\frac{${normalizeFraction(
+        numerator.content
+      )}}{${normalizeFraction(denominator.content)}}`;
       result += `$${normalizedFraction}$`;
       cursor = denominator.end;
     }
@@ -274,47 +271,87 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     return text.replace(/\\n/g, '\n');
   };
 
+  // Commands that should KEEP their leading backslash.
+  // Anything not in this list gets its backslash stripped, so
+  // words like "Hello\world" become "Helloworld" but "\circ"
+  // stays as "\circ".
+  const LATEX_COMMANDS = new Set([
+    // Fractions & roots
+    'frac', 'sqrt', 'dfrac', 'tfrac', 'binom', 'choose', 'over', 'atop',
+    // Trig
+    'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan',
+    'sinh', 'cosh', 'tanh',
+    // Greek (lowercase)
+    'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta',
+    'eta', 'theta', 'vartheta', 'iota', 'kappa', 'lambda', 'mu', 'nu',
+    'xi', 'omicron', 'pi', 'varpi', 'rho', 'varrho', 'sigma', 'varsigma',
+    'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega',
+    // Greek (uppercase)
+    'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Upsilon',
+    'Phi', 'Psi', 'Omega',
+    // Operators & symbols
+    'infty', 'partial', 'nabla', 'forall', 'exists', 'nexists', 'emptyset',
+    'varnothing', 'pm', 'mp', 'times', 'div', 'ast', 'star', 'bullet',
+    'circ', 'degree', 'angle', 'triangle', 'square', 'circle',
+    'leq', 'le', 'geq', 'ge', 'neq', 'ne', 'approx', 'equiv', 'sim', 'cong',
+    'propto', 'subset', 'supset', 'subseteq', 'supseteq', 'in', 'notin',
+    'cup', 'cap', 'setminus', 'parallel', 'perp',
+    'rightarrow', 'leftarrow', 'leftrightarrow', 'to', 'gets',
+    'Rightarrow', 'Leftarrow', 'Leftrightarrow', 'implies', 'iff', 'mapsto',
+    'int', 'iint', 'iiint', 'oint', 'sum', 'prod', 'coprod',
+    'lim', 'limsup', 'liminf', 'log', 'ln', 'lg', 'exp',
+    'because', 'therefore',
+    // Delimiters & formatting
+    'left', 'right', 'big', 'Big', 'bigg', 'Bigg',
+    'langle', 'rangle', 'lfloor', 'rfloor', 'lceil', 'rceil',
+    'begin', 'end', 'text', 'textrm', 'textbf', 'textit', 'mathrm',
+    'mathbf', 'mathit', 'mathcal', 'mathbb', 'mathfrak', 'mathsf',
+    'displaystyle', 'textstyle', 'scriptstyle', 'scriptscriptstyle',
+    // Spacing
+    'quad', 'qquad', 'space', 'hspace', 'vspace', 'thinspace',
+    // Accents
+    'vec', 'hat', 'widehat', 'bar', 'overline', 'underline', 'tilde',
+    'widetilde', 'dot', 'ddot', 'acute', 'grave', 'check', 'breve',
+    // Dots
+    'cdot', 'cdots', 'ldots', 'dots', 'vdots', 'ddots',
+    // Misc
+    'deg', 'celsius', 'ell', 'hbar', 'Re', 'Im', 'aleph', 'wp',
+  ]);
+
   const preprocessContent = (text: string): string => {
     let processed = text;
     processed = normalizeNewlines(processed);
     processed = fixMathFractions(processed);
     processed = wrapStandaloneFractions(processed);
-    
-    // Fix: Remove extra backslashes from the entire content
+
+    // Remove extra backslashes
     processed = processed.replace(/\\\\/g, '\\');
-    
-    // Fix: Remove backslashes before spaces
+
+    // Remove backslashes before spaces
     processed = processed.replace(/\\ /g, ' ');
-    
-    // Fix: Handle common LaTeX commands properly
+
+    // Normalize \frac{...}{...} spacing
     processed = processed.replace(
       /\\frac\{([^}]*)\}\s*\{([^}]*)\}/g,
       '\\frac{$1}{$2}'
     );
-    
-    // Fix: Remove backslashes before letters that aren't LaTeX commands
-    processed = processed.replace(/\\([a-zA-Z])/g, (match, letter) => {
-      // Keep backslash for known LaTeX commands
-      const latexCommands = [
-        'frac', 'sqrt', 'sin', 'cos', 'tan', 'cot', 'sec', 'csc',
-        'alpha', 'beta', 'gamma', 'delta', 'theta', 'pi', 'mu',
-        'sigma', 'tau', 'phi', 'psi', 'omega', 'infty', 'to',
-        'in', 'times', 'div', 'leq', 'geq', 'neq', 'approx',
-        'int', 'sum', 'prod', 'lim', 'log', 'ln', 'left', 'right',
-        'begin', 'end', 'text', 'cdot', 'ldots', 'cdots'
-      ];
-      if (latexCommands.includes(letter)) {
-        return match;
+
+    // Strip backslashes from non-LaTeX words but keep them for known commands
+    processed = processed.replace(/\\([a-zA-Z]+)/g, (full, word) => {
+      if (LATEX_COMMANDS.has(word)) {
+        return full; // keep "\word"
       }
-      // Remove backslash for non-LaTeX commands
-      return letter;
+      return word; // drop the backslash
     });
-    
+
     return processed;
   };
 
   const safeContent = ensureString(content);
-  const processedContent = useMemo(() => preprocessContent(safeContent), [safeContent]);
+  const processedContent = useMemo(
+    () => preprocessContent(safeContent),
+    [safeContent]
+  );
 
   return (
     <div className={`markdown-renderer ${className}`.trim()}>
@@ -341,7 +378,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             <h6 className="text-xs font-semibold my-2">{children}</h6>
           ),
           p: ({ children }) => (
-            <p className="my-2 leading-relaxed whitespace-pre-wrap">{children}</p>
+            <p className="my-2 leading-relaxed whitespace-pre-wrap">
+              {children}
+            </p>
           ),
           ul: ({ children }) => (
             <ul className="list-disc pl-6 my-2">{children}</ul>
@@ -349,15 +388,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           ol: ({ children }) => (
             <ol className="list-decimal pl-6 my-2">{children}</ol>
           ),
-          li: ({ children }) => (
-            <li className="my-1">{children}</li>
-          ),
+          li: ({ children }) => <li className="my-1">{children}</li>,
           strong: ({ children }) => (
             <strong className="font-bold">{children}</strong>
           ),
-          em: ({ children }) => (
-            <em className="italic">{children}</em>
-          ),
+          em: ({ children }) => <em className="italic">{children}</em>,
           code: ({ children }) => (
             <code className="bg-gray-100 px-1 py-0.5 rounded text-sm font-mono">
               {children}
@@ -375,7 +410,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           ),
           table: ({ children }) => (
             <div className="overflow-x-auto my-4">
-              <table className="min-w-full border border-gray-300">{children}</table>
+              <table className="min-w-full border border-gray-300">
+                {children}
+              </table>
             </div>
           ),
           th: ({ children }) => (

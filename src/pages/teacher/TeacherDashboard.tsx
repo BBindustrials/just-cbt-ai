@@ -13,12 +13,12 @@ import { ExamManager } from './ExamManager';
 import { TeacherTheoryReview } from './TeacherTheoryReview';
 import { AttendanceScanner } from './AttendanceScanner';
 import { TeacherAttendance } from './TeacherAttendance';
+import { ClassTeacherAttendance } from './ClassTeacherAttendance';
 import './TeacherDashboard.css';
 
 // ============================================
 // INTERFACES
 // ============================================
-
 interface Institution {
   id: string;
   name: string;
@@ -91,10 +91,40 @@ interface TodayStatus {
   minutes_early_leave: number;
 }
 
+interface PlatformAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  is_read?: boolean;
+  category?: 'update' | 'maintenance' | 'feature' | 'alert';
+}
+
+interface MyClassInfo {
+  class_id: string;
+  class_name: string;
+  student_count: number;
+}
+
+// ============================================
+// TAB TYPE
+// ============================================
+type Tab =
+  | 'overview'
+  | 'notifications'
+  | 'my-class'
+  | 'class-students'
+  | 'check-in'
+  | 'my-attendance'
+  | 'question-bank'
+  | 'lesson-notes'
+  | 'lesson-plans'
+  | 'create-exam'
+  | 'grade-exam';
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
-
 export const TeacherDashboard = () => {
   const navigate = useNavigate();
   const { user, userRole, signOut } = useAuth();
@@ -102,23 +132,13 @@ export const TeacherDashboard = () => {
   const isLecturer = userRole === 'lecturer';
   const roleLabel = isTeacher ? 'Teacher' : 'Lecturer';
 
-  // Refs for accessing child methods (credits + refresh)
+  // Refs for child methods
   const lessonNoteManagerRef = useRef<LessonNoteManagerRef>(null);
   const lessonPlanManagerRef = useRef<LessonPlanManagerRef>(null);
 
   // ============ STATE ============
-  type Tab =
-    | 'overview'
-    | 'class-students'
-    | 'check-in'
-    | 'my-attendance'
-    | 'question-bank'
-    | 'lesson-notes'
-    | 'lesson-plans'
-    | 'create-exam'
-    | 'grade-exam';
-
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [institution, setInstitution] = useState<Institution | null>(null);
   const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
@@ -136,9 +156,19 @@ export const TeacherDashboard = () => {
   // Attendance state
   const [todayStatus, setTodayStatus] = useState<TodayStatus | null>(null);
 
+  // Notifications
+  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(false);
+
+  // Class teacher state
+  const [myClass, setMyClass] = useState<MyClassInfo | null>(null);
+  const [, setCheckingClassTeacher] = useState(true);
+
   // Generation states
   const [showGenerateModal, setShowGenerateModal] = useState(false);
-  const [generationType, setGenerationType] = useState<'lesson_note' | 'lesson_plan' | 'mcq' | 'theory'>('lesson_note');
+  const [generationType, setGenerationType] = useState<
+    'lesson_note' | 'lesson_plan' | 'mcq' | 'theory'
+  >('lesson_note');
   const [generating, setGenerating] = useState(false);
   const [generatedContent, setGeneratedContent] = useState<string | null>(null);
   const [showGeneratedPreview, setShowGeneratedPreview] = useState(false);
@@ -151,7 +181,12 @@ export const TeacherDashboard = () => {
     difficulty: 'Medium' as 'Easy' | 'Medium' | 'Hard' | 'Expert',
     keywords: '',
     additionalInstructions: '',
-    examStandard: 'WAEC' as 'WAEC' | 'NECO' | 'JAMB' | 'University' | 'Professional',
+    examStandard: 'WAEC' as
+      | 'WAEC'
+      | 'NECO'
+      | 'JAMB'
+      | 'University'
+      | 'Professional',
   });
 
   // ============================================
@@ -254,11 +289,71 @@ export const TeacherDashboard = () => {
           .eq('institution_id', profile.institution_id)
           .maybeSingle();
         setCreditBalance(creditData?.balance || 0);
+
+        await loadAnnouncements();
       }
     } catch (error) {
       console.error('❌ Error loading institution:', error);
     }
   }, [user?.id, loadSchoolSettings]);
+
+  // ============================================
+  // LOAD ANNOUNCEMENTS
+  // ============================================
+  const loadAnnouncements = useCallback(async () => {
+    setAnnouncementsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('platform_announcements')
+        .select('id, title, body, created_at, category')
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        setAnnouncements([
+          {
+            id: 'welcome',
+            title: '👋 Welcome to JustCBT',
+            body:
+              'Platform updates, new features, and maintenance notices will appear here. ' +
+              "You'll also be able to receive targeted messages from your school.",
+            created_at: new Date().toISOString(),
+            is_read: false,
+            category: 'update',
+          },
+        ]);
+        return;
+      }
+
+      const readIds: string[] = JSON.parse(
+        localStorage.getItem('justcbt_read_announcements') || '[]'
+      );
+      setAnnouncements(
+        (data || []).map((a: any) => ({ ...a, is_read: readIds.includes(a.id) }))
+      );
+    } finally {
+      setAnnouncementsLoading(false);
+    }
+  }, []);
+
+  const unreadAnnouncements = announcements.filter((a) => !a.is_read).length;
+
+  const markAllAnnouncementsRead = () => {
+    const ids = announcements.map((a) => a.id);
+    localStorage.setItem('justcbt_read_announcements', JSON.stringify(ids));
+    setAnnouncements((prev) => prev.map((a) => ({ ...a, is_read: true })));
+  };
+
+  const markOneAnnouncementRead = (id: string) => {
+    const readIds: string[] = JSON.parse(
+      localStorage.getItem('justcbt_read_announcements') || '[]'
+    );
+    if (!readIds.includes(id)) readIds.push(id);
+    localStorage.setItem('justcbt_read_announcements', JSON.stringify(readIds));
+    setAnnouncements((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, is_read: true } : a))
+    );
+  };
 
   // ============================================
   // LOAD TODAY'S ATTENDANCE STATUS
@@ -268,12 +363,11 @@ export const TeacherDashboard = () => {
     try {
       const { data, error } = await supabase.rpc('teacher_today_status');
       if (error) {
-        // Function may not exist yet — silently ignore
-        if (error.code !== '42883') console.warn('teacher_today_status:', error.message);
+        if (error.code !== '42883')
+          console.warn('teacher_today_status:', error.message);
         setTodayStatus(null);
         return;
       }
-      // RPC returns JSON — handle object or null
       if (data && typeof data === 'object' && 'id' in (data as any)) {
         setTodayStatus(data as unknown as TodayStatus);
       } else {
@@ -282,6 +376,62 @@ export const TeacherDashboard = () => {
     } catch (error) {
       console.error('Error loading today status:', error);
       setTodayStatus(null);
+    }
+  }, [user?.id]);
+
+  // ============================================
+  // LOAD MY CLASS (if class teacher)
+  // ============================================
+  const loadMyClass = useCallback(async () => {
+    if (!user?.id) {
+      setCheckingClassTeacher(false);
+      return;
+    }
+    setCheckingClassTeacher(true);
+    try {
+      // Pick the row for the current session if it exists, otherwise fall
+      // back to the most recently assigned class-teacher row.
+      const { data, error } = await supabase
+        .from('class_teachers')
+        .select(`
+          id,
+          class_id,
+          classes:class_id ( id, name )
+        `)
+        .eq('teacher_id', user.id)
+        .order('assigned_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) {
+        // Table may not exist yet — silently skip
+        console.warn('class_teachers lookup:', error.message);
+        setMyClass(null);
+        return;
+      }
+
+      if (data && (data as any).class_id) {
+        const cls = (data as any).classes;
+        // Count students in that class
+        const { count } = await supabase
+          .from('students')
+          .select('id', { count: 'exact', head: true })
+          .eq('class_id', (data as any).class_id)
+          .eq('is_active', true);
+
+        setMyClass({
+          class_id: (data as any).class_id,
+          class_name: cls?.name || 'My Class',
+          student_count: count || 0,
+        });
+      } else {
+        setMyClass(null);
+      }
+    } catch (err) {
+      console.error('Error loading my class:', err);
+      setMyClass(null);
+    } finally {
+      setCheckingClassTeacher(false);
     }
   }, [user?.id]);
 
@@ -399,7 +549,9 @@ export const TeacherDashboard = () => {
       let studentData: any[] = [];
 
       if (isTeacher) {
-        const classIds = assignments.map((a) => a.class_id).filter(Boolean) as string[];
+        const classIds = assignments
+          .map((a) => a.class_id)
+          .filter(Boolean) as string[];
 
         if (classIds.length === 0) {
           setStudents([]);
@@ -500,7 +652,8 @@ export const TeacherDashboard = () => {
           if (error) throw error;
           studentData = (data || []).map((s: any) => ({
             ...s,
-            department_name: deptMap.get(s.department_id) || 'Unknown Department',
+            department_name:
+              deptMap.get(s.department_id) || 'Unknown Department',
             level_name: levelMap.get(s.level_id) || 'Unknown Level',
           }));
         }
@@ -522,19 +675,18 @@ export const TeacherDashboard = () => {
       await loadInstitution();
       await loadAssignments();
       await loadTodayStatus();
+      await loadMyClass();
       setLoading(false);
     };
     loadAll();
   }, []);
 
-  // Reload students when assignments or institution changes
   useEffect(() => {
     if (assignments.length > 0 && institution?.id) {
       loadStudents();
     }
   }, [assignments, institution?.id]);
 
-  // Refresh today's status when the window regains focus
   useEffect(() => {
     const onFocus = () => loadTodayStatus();
     window.addEventListener('focus', onFocus);
@@ -571,19 +723,15 @@ export const TeacherDashboard = () => {
 
   const getUniqueClasses = () => {
     const classNamesSet = new Set<string>();
-
     assignments.forEach((a) => {
       if (a.class?.name) classNamesSet.add(a.class.name);
     });
-
     students.forEach((s) => {
       if (s.class_name) classNamesSet.add(s.class_name);
     });
-
     if (classNamesSet.size === 0 && classNames.length > 0) {
       classNames.forEach((cn) => classNamesSet.add(cn));
     }
-
     return Array.from(classNamesSet);
   };
 
@@ -608,7 +756,8 @@ export const TeacherDashboard = () => {
       const result = await aiService.generateWithFallback(
         generationType,
         {
-          institutionType: institution?.type === 'secondary' ? 'Secondary' : 'University',
+          institutionType:
+            institution?.type === 'secondary' ? 'Secondary' : 'University',
           topic: genConfig.topic,
           courseName: genConfig.courseName || genConfig.topic,
           classLevel: genConfig.classLevel,
@@ -624,7 +773,10 @@ export const TeacherDashboard = () => {
 
       setGeneratedContent(result.content);
       setShowGeneratedPreview(true);
-      showMessage('success', `${generationType.replace('_', ' ')} generated successfully!`);
+      showMessage(
+        'success',
+        `${generationType.replace('_', ' ')} generated successfully!`
+      );
     } catch (error: any) {
       showMessage('error', `Failed to generate: ${error.message}`);
     } finally {
@@ -664,7 +816,6 @@ export const TeacherDashboard = () => {
 
       showMessage('success', '✅ Saved successfully!');
 
-      // Auto-refresh the child list
       if (generationType === 'lesson_note') {
         await lessonNoteManagerRef.current?.refreshNotes();
       } else if (generationType === 'lesson_plan') {
@@ -695,1209 +846,956 @@ export const TeacherDashboard = () => {
   const handleViewScores = () => navigate('/teacher/result-review');
   const handleTheoryReview = () => navigate('/teacher/theory-review');
 
-  // ============================================
-  // LOGOUT
-  // ============================================
   const handleLogout = async () => {
     await signOut();
     navigate('/login');
   };
 
   // ============================================
-  // RENDER
+  // SIDEBAR GROUPS
+  // ============================================
+  type SidebarTab = { id: Tab; label: string; icon: string; badge?: number };
+  type SidebarGroup = { label: string; tabs: SidebarTab[] };
+
+  const sidebarGroups: SidebarGroup[] = [
+    {
+      label: 'Main',
+      tabs: [
+        { id: 'overview', label: 'Overview', icon: '📊' },
+        {
+          id: 'notifications',
+          label: 'Notifications',
+          icon: '🔔',
+          badge: unreadAnnouncements,
+        },
+      ],
+    },
+    // ---- Class Teacher group (only if this teacher is a class teacher) ----
+    ...(myClass
+      ? [
+          {
+            label: 'Class Teacher',
+            tabs: [
+              {
+                id: 'my-class' as Tab,
+                label: `My Class — ${myClass.class_name}`,
+                icon: '🧑‍🏫',
+              },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'Teaching',
+      tabs: [
+        { id: 'class-students', label: 'Classes & Students', icon: '👨‍🎓' },
+        { id: 'lesson-notes', label: 'Lesson Notes', icon: '📖' },
+        { id: 'lesson-plans', label: 'Lesson Plans', icon: '📋' },
+        { id: 'question-bank', label: 'Question Bank', icon: '📚' },
+      ],
+    },
+    {
+      label: 'Exams & Results',
+      tabs: [
+        { id: 'create-exam', label: 'Create Exam', icon: '📝' },
+        { id: 'grade-exam', label: 'Grade & Results', icon: '📊' },
+      ],
+    },
+    {
+      label: 'Attendance',
+      tabs: [
+        {
+          id: 'check-in',
+          label: 'Check-In',
+          icon: '📲',
+          badge: !todayStatus?.check_in_at ? 1 : undefined,
+        },
+        { id: 'my-attendance', label: 'My Attendance', icon: '📅' },
+      ],
+    },
+  ];
+
+  // ============================================
+  // RENDER: LOADING
   // ============================================
   if (loading) {
     return (
       <div className="teacher-dashboard-loading">
-        <div className="spinner"></div>
-        <p>Loading dashboard...</p>
+        <div className="spinner" />
+        <p>Loading dashboard…</p>
       </div>
     );
   }
 
   const uniqueClasses = getUniqueClasses();
   const hasCheckedInToday = !!todayStatus?.check_in_at;
+  const isOverview = activeTab === 'overview';
 
+  // ============================================
+  // RENDER: MAIN
+  // ============================================
   return (
     <div className="teacher-dashboard">
-      <div className="dashboard-container">
-        {/* HEADER */}
-        <div className="dashboard-header">
-          <div className="dashboard-header-left">
-            {schoolSettings?.logo_url ? (
-              <img
-                src={schoolSettings.logo_url}
-                alt="School Logo"
-                className="school-logo-header"
-                style={{
-                  width: '50px',
-                  height: '50px',
-                  objectFit: 'contain',
-                  borderRadius: '8px',
-                }}
-              />
-            ) : (
-              <div className="school-logo-placeholder" style={{ fontSize: '2rem' }}>
-                🏫
-              </div>
+      {/* ================= HEADER ================= */}
+      <header className="dashboard-header">
+        <div className="dashboard-header-left">
+          <button
+            className="icon-btn"
+            onClick={() => setSidebarOpen((o) => !o)}
+            aria-label="Toggle sidebar"
+          >
+            ☰
+          </button>
+
+          {schoolSettings?.logo_url ? (
+            <img
+              src={schoolSettings.logo_url}
+              alt="School Logo"
+              className="school-logo-header"
+            />
+          ) : (
+            <div className="school-logo-placeholder">🏫</div>
+          )}
+
+          <div className="header-text">
+            <h1>
+              {schoolSettings?.school_name || institution?.name || 'Teacher Dashboard'}
+            </h1>
+            {schoolSettings?.motto && (
+              <p className="school-motto">✨ {schoolSettings.motto}</p>
             )}
-            <div className="header-text">
-              <h1>
-                {schoolSettings?.school_name || institution?.name || 'Teacher Dashboard'}
-              </h1>
-              {schoolSettings?.motto && (
-                <p
-                  className="school-motto"
-                  style={{
-                    fontSize: '0.85rem',
-                    color: '#6b7a8f',
-                    fontStyle: 'italic',
-                    margin: '2px 0',
-                  }}
-                >
-                  ✨ {schoolSettings.motto}
-                </p>
-              )}
-              <p
-                className="dashboard-subtitle"
-                style={{ fontSize: '0.85rem', color: '#475569' }}
-              >
-                {institution?.name || ''} – {isTeacher ? 'Secondary School' : 'University'}
-              </p>
-            </div>
+            <p className="dashboard-subtitle">
+              {institution?.name || ''} – {isTeacher ? 'Secondary School' : 'University'}
+            </p>
           </div>
-          <div className="user-info">
-            <span
-              style={{
-                padding: '6px 14px',
-                background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
-                color: '#92400e',
-                borderRadius: '999px',
-                fontWeight: 800,
-                fontSize: '0.85rem',
-                boxShadow: '0 4px 10px rgba(245, 158, 11, 0.15)',
-              }}
+        </div>
+
+        <div className="dashboard-header-right">
+          {/* Notifications bell */}
+          <div className="notif-wrapper">
+            <button
+              className="notif-bell"
+              onClick={() => setActiveTab('notifications')}
+              title="Notifications from JustCBT"
+              aria-label="Open notifications"
             >
-              🪙 {loadingBalance ? '...' : creditBalance.toFixed(2)} Credits
-            </span>
+              🔔
+              {unreadAnnouncements > 0 && <span className="notif-dot" />}
+            </button>
+          </div>
+
+          {/* Credit badge */}
+          <span className="credit-badge">
+            🪙 {loadingBalance ? '…' : creditBalance.toFixed(2)}
+          </span>
+
+          <div className="user-info">
             <span className="user-name">
               👤 {user?.user_metadata?.first_name || user?.email}
             </span>
             <span className="role-badge">{roleLabel}</span>
-            <button
-              onClick={handleLogout}
-              className="logout-btn"
-              style={{
-                padding: '8px 16px',
-                background: '#fee2e2',
-                color: '#dc2626',
-                border: 'none',
-                borderRadius: '8px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                fontFamily: '"Times New Roman", Times, serif',
-                transition: 'all 0.2s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = '#fecaca')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = '#fee2e2')}
-            >
+            {myClass && (
+              <span className="role-badge class-teacher-badge" title="You are a class teacher">
+                🧑‍🏫 Class Teacher
+              </span>
+            )}
+            <button onClick={handleLogout} className="logout-btn">
               🚪 Logout
             </button>
           </div>
         </div>
+      </header>
 
-        {/* MESSAGE */}
-        {message && (
-          <div className={`alert alert-${message.type}`}>
-            {message.text}
-            <button className="alert-close" onClick={() => setMessage(null)}>
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* QUICK STATS */}
-        <div
-          className="quick-stats"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: '12px',
-            marginBottom: '20px',
-          }}
-        >
-          <div
-            className="stat-card"
-            style={{ background: '#f0f9ff', padding: '12px 16px', borderRadius: '10px' }}
-          >
-            <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#0369a1' }}>
-              {assignments.length}
-            </span>
-            <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>
-              📋 Teaching load
-            </span>
-          </div>
-          <div
-            className="stat-card"
-            style={{ background: '#f0fdf4', padding: '12px 16px', borderRadius: '10px' }}
-          >
-            <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#166534' }}>
-              {students.length}
-            </span>
-            <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>
-              Students
-            </span>
-          </div>
-          <div
-            className="stat-card"
-            style={{ background: '#fef3c7', padding: '12px 16px', borderRadius: '10px' }}
-          >
-            <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#92400e' }}>
-              {subjects.length}
-            </span>
-            <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>
-              Subjects
-            </span>
-          </div>
-          <div
-            className="stat-card"
-            style={{ background: '#f3e8ff', padding: '12px 16px', borderRadius: '10px' }}
-          >
-            <span style={{ fontSize: '1.5rem', fontWeight: '700', color: '#6d28d9' }}>
-              {uniqueClasses.length}
-            </span>
-            <span style={{ display: 'block', fontSize: '0.75rem', color: '#475569' }}>
-              Classes
-            </span>
-          </div>
-        </div>
-
-        {/* ATTENDANCE STATUS BANNER */}
-        {hasCheckedInToday && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              padding: '12px 18px',
-              background: todayStatus?.minutes_late > 0 ? '#fef3c7' : '#dcfce7',
-              border: `1px solid ${
-                todayStatus?.minutes_late > 0 ? '#fcd34d' : '#86efac'
-              }`,
-              borderRadius: 12,
-              marginBottom: 16,
-              fontSize: '0.9rem',
-            }}
-          >
-            <span style={{ fontSize: '1.5rem' }}>
-              {todayStatus?.minutes_late > 0 ? '⏰' : '✅'}
-            </span>
-            <div style={{ flex: 1 }}>
-              <strong
-                style={{
-                  color: todayStatus?.minutes_late > 0 ? '#92400e' : '#166534',
-                  display: 'block',
-                }}
-              >
-                Checked in at{' '}
-                {todayStatus?.check_in_at
-                  ? new Date(todayStatus.check_in_at).toLocaleTimeString('en-NG', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : '—'}
-                {todayStatus?.minutes_late > 0 &&
-                  ` · ${todayStatus.minutes_late} min late`}
-              </strong>
-              <span
-                style={{
-                  color: todayStatus?.minutes_late > 0 ? '#92400e' : '#166534',
-                  fontSize: '0.82rem',
-                  opacity: 0.85,
-                }}
-              >
-                {todayStatus?.check_out_at
-                  ? `Checked out at ${new Date(
-                      todayStatus.check_out_at
-                    ).toLocaleTimeString('en-NG', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}`
-                  : 'Remember to check out when you leave'}
-              </span>
+      {/* ================= SHELL ================= */}
+      <div className="dashboard-shell">
+        {/* --------- SIDEBAR --------- */}
+        <aside className={`dashboard-sidebar ${sidebarOpen ? 'open' : ''}`}>
+          {sidebarGroups.map((group) => (
+            <div key={group.label} className="sidebar-group">
+              <div className="sidebar-group-label">{group.label}</div>
+              {group.tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  className={`sidebar-tab ${activeTab === tab.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (tab.id === 'check-in' || tab.id === 'my-attendance') {
+                      loadTodayStatus();
+                    }
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <span className="sidebar-icon">{tab.icon}</span>
+                  <span>{tab.label}</span>
+                  {tab.badge != null && tab.badge > 0 && (
+                    <span className="tab-badge">{tab.badge}</span>
+                  )}
+                </button>
+              ))}
             </div>
-            <button
-              className="btn-secondary"
-              style={{
-                padding: '6px 14px',
-                fontSize: '0.8rem',
-                borderRadius: 8,
-                background: 'rgba(255,255,255,0.7)',
-                border: '1px solid currentColor',
-                color: 'inherit',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontFamily: 'inherit',
-              }}
-              onClick={() => setActiveTab('my-attendance')}
-            >
-              View
-            </button>
-          </div>
-        )}
+          ))}
+        </aside>
 
-        {/* TAB NAVIGATION */}
-        <div className="tab-navigation">
-          <button
-            className={`tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => setActiveTab('overview')}
-          >
-            📊 Overview
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'class-students' ? 'active' : ''}`}
-            onClick={() => setActiveTab('class-students')}
-          >
-            👨‍🎓 Classes & Students
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'check-in' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('check-in');
-              loadTodayStatus();
-            }}
-          >
-            📲 Check-In
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'my-attendance' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('my-attendance');
-              loadTodayStatus();
-            }}
-          >
-            📅 My Attendance
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'question-bank' ? 'active' : ''}`}
-            onClick={() => setActiveTab('question-bank')}
-          >
-            📚 Question Bank
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'lesson-notes' ? 'active' : ''}`}
-            onClick={() => setActiveTab('lesson-notes')}
-          >
-            📖 Lesson Notes
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'lesson-plans' ? 'active' : ''}`}
-            onClick={() => setActiveTab('lesson-plans')}
-          >
-            📋 Lesson Plans
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'create-exam' ? 'active' : ''}`}
-            onClick={() => setActiveTab('create-exam')}
-          >
-            📝 Create Exam
-          </button>
-          <button
-            className={`tab-btn ${activeTab === 'grade-exam' ? 'active' : ''}`}
-            onClick={() => setActiveTab('grade-exam')}
-          >
-            📊 Grade & Results
-          </button>
-        </div>
-
-        {/* ============================================
-            CHECK-IN TAB
-            ============================================ */}
-        {activeTab === 'check-in' && user?.id && institution?.id && (
-          <div className="dashboard-section full-width">
-            <AttendanceScanner
-              currentUserId={user.id}
-              institutionId={institution.id}
-              alreadyCheckedIn={hasCheckedInToday}
-              onCheckedIn={() => {
-                loadTodayStatus();
-                loadCreditBalance();
-              }}
-            />
-          </div>
-        )}
-
-        {/* ============================================
-            MY ATTENDANCE TAB
-            ============================================ */}
-        {activeTab === 'my-attendance' && user?.id && institution?.id && (
-          <div className="dashboard-section full-width">
-            <TeacherAttendance
-              currentUserId={user.id}
-              institutionId={institution.id}
-            />
-          </div>
-        )}
-
-        {/* OVERVIEW TAB */}
-        {activeTab === 'overview' && (
-          <div className="dashboard-section">
-            <h2>📊 Overview</h2>
-
-            <div
-              style={{
-                padding: '16px 20px',
-                background: 'linear-gradient(135deg, #f0f9ff, #e0f2fe)',
-                borderRadius: '12px',
-                border: '1px solid #bae6fd',
-                marginBottom: '20px',
-              }}
-            >
-              <h3 style={{ margin: '0 0 8px', color: '#0369a1', fontSize: '1rem' }}>
-                💡 AI Credit Rules
-              </h3>
-              <ul
-                style={{
-                  margin: 0,
-                  paddingLeft: '20px',
-                  color: '#0c4a6e',
-                  fontSize: '0.9rem',
-                }}
-              >
-                <li>
-                  <strong>Question generations:</strong> 1 credit per generation ✅
-                </li>
-                <li>
-                  <strong>MCQ Exams:</strong> Free to create and assign to students.
-                </li>
-                <li>
-                  <strong>Theory Exams:</strong> costs <strong>1 credit per student</strong>{' '}
-                  when assigned (AI grading).
-                </li>
-                <li>
-                  <strong>Lesson Notes & Plans:</strong> 1 credit per AI generation.
-                </li>
-                <li>
-                  <strong>AI Remarks (Compile Results):</strong> 0.1 credit per remark.
-                </li>
-              </ul>
+        {/* --------- MAIN --------- */}
+        <main className="dashboard-main">
+          {/* MESSAGE */}
+          {message && (
+            <div className={`alert alert-${message.type}`}>
+              <span>{message.text}</span>
+              <button className="alert-close" onClick={() => setMessage(null)}>
+                ✕
+              </button>
             </div>
+          )}
 
-            <div className="quick-actions" style={{ marginBottom: '24px' }}>
-              <h3>🚀 Quick Actions</h3>
-              <div
-                className="action-grid"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                  gap: '10px',
-                }}
-              >
-                <button
-                  className="action-btn"
-                  onClick={() => {
-                    setGenerationType('lesson_note');
-                    setShowGenerateModal(true);
-                  }}
+          {/* ================= OVERVIEW ================= */}
+          {isOverview && (
+            <>
+              {/* ---- CLASS TEACHER BANNER (if applicable) ---- */}
+              {myClass && (
+                <div className="class-teacher-banner">
+                  <div className="ctb-left">
+                    <span className="ctb-icon">🧑‍🏫</span>
+                    <div>
+                      <p className="ctb-title">You are the Class Teacher of</p>
+                      <p className="ctb-class">{myClass.class_name}</p>
+                      <p className="ctb-sub">
+                        {myClass.student_count} student
+                        {myClass.student_count === 1 ? '' : 's'} · You can take
+                        daily attendance for this class
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    className="ctb-action"
+                    onClick={() => setActiveTab('my-class')}
+                  >
+                    Take Attendance
+                  </button>
+                </div>
+              )}
+
+              {/* ---- CLASSES & SUBJECTS BANNER ---- */}
+              {(subjects.length > 0 || uniqueClasses.length > 0) && (
+                <div className="teaching-overview-banner">
+                  <div className="tob-header">
+                    <span className="tob-icon">🎓</span>
+                    <div>
+                      <p className="tob-title">
+                        {isTeacher ? 'Your Teaching Load' : 'Your Courses'}
+                      </p>
+                      <p className="tob-subtitle">
+                        {subjects.length} subject{subjects.length === 1 ? '' : 's'}{' '}
+                        · {uniqueClasses.length} class
+                        {uniqueClasses.length === 1 ? '' : 'es'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="tob-tags">
+                    {subjects.map((subject, index) => (
+                      <span key={index} className="tob-tag">
+                        {subject}
+                      </span>
+                    ))}
+                    {uniqueClasses.map((cls, index) => (
+                      <span key={index} className="tob-tag">
+                        {cls}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ---- ATTENDANCE STATUS BANNER ---- */}
+              {hasCheckedInToday && (
+                <div
+                  className={`attendance-status-banner ${
+                    todayStatus?.minutes_late > 0 ? 'late' : 'on-time'
+                  }`}
                 >
-                  📖 Lesson Note
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={() => {
-                    setGenerationType('lesson_plan');
-                    setShowGenerateModal(true);
-                  }}
-                >
-                  📋 Lesson Plan
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={() => {
-                    setGenerationType('mcq');
-                    setShowGenerateModal(true);
-                  }}
-                >
-                  ❓ MCQ
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={() => {
-                    setGenerationType('theory');
-                    setShowGenerateModal(true);
-                  }}
-                >
-                  📝 Theory
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={handleViewScores}
-                  style={{ background: '#fef3c7', color: '#92400e' }}
-                >
-                  📋 View Scores
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={handleTheoryReview}
-                  style={{ background: '#f3e8ff', color: '#6d28d9' }}
-                >
-                  📝 Theory Review
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={handleResultEntry}
-                  style={{ background: '#e0f2fe', color: '#0369a1' }}
-                >
-                  📝 Enter Results
-                </button>
-                <button
-                  className="action-btn"
-                  onClick={() => navigateToQuestionBank('mcq')}
-                  style={{ background: '#e0f2fe', color: '#0369a1' }}
-                >
-                  📚 Question Bank
-                </button>
+                  <span className="asb-icon">
+                    {todayStatus?.minutes_late > 0 ? '⏰' : '✅'}
+                  </span>
+                  <div className="asb-body">
+                    <strong>
+                      Checked in at{' '}
+                      {todayStatus?.check_in_at
+                        ? new Date(todayStatus.check_in_at).toLocaleTimeString(
+                            'en-NG',
+                            { hour: '2-digit', minute: '2-digit' }
+                          )
+                        : '—'}
+                      {todayStatus?.minutes_late > 0 &&
+                        ` · ${todayStatus.minutes_late} min late`}
+                    </strong>
+                    <span>
+                      {todayStatus?.check_out_at
+                        ? `Checked out at ${new Date(
+                            todayStatus.check_out_at
+                          ).toLocaleTimeString('en-NG', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : 'Remember to check out when you leave'}
+                    </span>
+                  </div>
+                  <button
+                    className="asb-action"
+                    onClick={() => setActiveTab('my-attendance')}
+                  >
+                    View
+                  </button>
+                </div>
+              )}
+
+              {/* ---- STATS ---- */}
+              <div className="stats-grid">
+                <div className="stat-card">
+                  <div className="stat-icon">📋</div>
+                  <div className="stat-value">{assignments.length}</div>
+                  <div className="stat-label">Teaching Load</div>
+                  <div className="stat-sub">Assignments</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-icon">👨‍🎓</div>
+                  <div className="stat-value">{students.length}</div>
+                  <div className="stat-label">Students</div>
+                  <div className="stat-sub">Under your care</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-icon">📚</div>
+                  <div className="stat-value">{subjects.length}</div>
+                  <div className="stat-label">Subjects</div>
+                  <div className="stat-sub">You teach</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-icon">🏫</div>
+                  <div className="stat-value">{uniqueClasses.length}</div>
+                  <div className="stat-label">Classes</div>
+                  <div className="stat-sub">Assigned</div>
+                </div>
               </div>
-            </div>
 
-            {assignments.length > 0 && (
-              <div className="assignments-list" style={{ marginBottom: '16px' }}>
-                <h3>Your {isTeacher ? 'Classes & Subjects' : 'Courses'}</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {assignments.map((a) => {
-                    const displayName = isTeacher
-                      ? `📚 ${a.subject?.name || 'Subject'} – 🏫 ${
-                          a.class?.name || 'Class'
-                        }`
-                      : `📖 ${a.course?.code || 'Course'} – ${a.course?.title || 'Title'}`;
-                    return (
-                      <span
-                        key={a.id}
-                        style={{
-                          background: '#f1f5f9',
-                          padding: '4px 12px',
-                          borderRadius: '20px',
-                          fontSize: '0.85rem',
-                          color: '#475569',
+              {/* ---- QUICK ACTIONS ---- */}
+              <div className="dashboard-section">
+                <h2>⚡ Quick Actions</h2>
+                <div className="overview-grid">
+                  <div className="info-card">
+                    <h4>🤖 AI-Powered</h4>
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        setGenerationType('lesson_note');
+                        setShowGenerateModal(true);
+                      }}
+                    >
+                      📖 Generate Lesson Note
+                    </button>
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        setGenerationType('lesson_plan');
+                        setShowGenerateModal(true);
+                      }}
+                    >
+                      📋 Generate Lesson Plan
+                    </button>
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        setGenerationType('mcq');
+                        setShowGenerateModal(true);
+                      }}
+                    >
+                      ❓ Generate MCQs
+                    </button>
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        setGenerationType('theory');
+                        setShowGenerateModal(true);
+                      }}
+                    >
+                      📝 Generate Theory
+                    </button>
+                  </div>
+
+                  <div className="info-card">
+                    <h4>⚡ Common Tasks</h4>
+                    {myClass && (
+                      <button
+                        className="btn-secondary"
+                        onClick={() => setActiveTab('my-class')}
+                      >
+                        🧑‍🏫 Take Class Attendance
+                      </button>
+                    )}
+                    <button
+                      className="btn-secondary"
+                      onClick={() => navigateToQuestionBank('mcq')}
+                    >
+                      📚 Question Bank
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => setActiveTab('class-students')}
+                    >
+                      👨‍🎓 View My Students
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={handleResultEntry}
+                    >
+                      📝 Enter Results
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={handleViewScores}
+                    >
+                      📋 View Scores
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={handleTheoryReview}
+                    >
+                      📝 Theory Review
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => setActiveTab('create-exam')}
+                    >
+                      🧪 Create Exam
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ================= DEDICATED SUB-PAGES ================= */}
+          {!isOverview && (
+            <>
+              <div className="subpage-header">
+                <button
+                  className="subpage-back"
+                  onClick={() => setActiveTab('overview')}
+                >
+                  ← Back
+                </button>
+                <h2 className="subpage-title">
+                  {
+                    sidebarGroups
+                      .flatMap((g) => g.tabs)
+                      .find((t) => t.id === activeTab)?.icon
+                  }{' '}
+                  {
+                    sidebarGroups
+                      .flatMap((g) => g.tabs)
+                      .find((t) => t.id === activeTab)?.label
+                  }
+                </h2>
+              </div>
+
+              {/* ---------- MY CLASS (class teacher only) ---------- */}
+              {activeTab === 'my-class' && myClass && user?.id && institution?.id && (
+                <div className="dashboard-section full-width">
+                  <ClassTeacherAttendance
+                    classId={myClass.class_id}
+                    className={myClass.class_name}
+                    currentUserId={user.id}
+                    institutionId={institution.id}
+                    onSaved={() => {
+                      // No-op for now — could refresh counts later
+                    }}
+                    onToast={(
+                      type: 'success' | 'error' | 'info' | 'warning',
+                      text: string
+                    ) => showMessage(type, text)} 
+                  />
+                </div>
+              )}
+
+              {/* ---------- NOTIFICATIONS ---------- */}
+              {activeTab === 'notifications' && (
+                <div className="dashboard-section">
+                  <div className="section-header-actions">
+                    <h2>🔔 Notifications</h2>
+                    <div className="header-actions-group">
+                      {unreadAnnouncements > 0 && (
+                        <button
+                          className="notif-mark-all-btn"
+                          onClick={markAllAnnouncementsRead}
+                        >
+                          ✓ Mark all as read
+                        </button>
+                      )}
+                      <button
+                        className="btn-secondary"
+                        onClick={loadAnnouncements}
+                        disabled={announcementsLoading}
+                      >
+                        {announcementsLoading ? 'Refreshing…' : '🔄 Refresh'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {announcements.length === 0 ? (
+                    <div className="notif-empty-state">
+                      <span className="notif-empty-icon">🔔</span>
+                      <h3>No updates yet</h3>
+                      <p>
+                        Platform announcements, new features, and maintenance
+                        notices from JustCBT will appear here. Check back soon!
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="notif-page-list">
+                      {announcements.map((a) => (
+                        <div
+                          key={a.id}
+                          className={`notif-page-item ${a.is_read ? '' : 'unread'}`}
+                          onClick={() => markOneAnnouncementRead(a.id)}
+                        >
+                          <div className="notif-page-icon">
+                            {a.category === 'maintenance'
+                              ? '🛠️'
+                              : a.category === 'feature'
+                              ? '✨'
+                              : a.category === 'alert'
+                              ? '⚠️'
+                              : '📢'}
+                          </div>
+                          <div className="notif-page-content">
+                            <p className="notif-page-title">
+                              {a.title}
+                              {!a.is_read && (
+                                <span className="notif-page-badge">New</span>
+                              )}
+                            </p>
+                            <p className="notif-page-body">{a.body}</p>
+                            <p className="notif-page-date">
+                              {new Date(a.created_at).toLocaleString('en-NG', {
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ---------- CLASS STUDENTS ---------- */}
+              {activeTab === 'class-students' && (
+                <div className="dashboard-section">
+                  <h2>👨‍🎓 Classes &amp; Students</h2>
+
+                  <div className="filter-bar">
+                    <select
+                      value={selectedClass}
+                      onChange={(e) => setSelectedClass(e.target.value)}
+                      className="filter-select"
+                    >
+                      <option value="all">All Classes</option>
+                      {uniqueClasses.map((cls) => (
+                        <option key={cls} value={cls}>
+                          {cls}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="🔍 Search students..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="search-input"
+                    />
+                    <span className="student-count">
+                      {filteredStudents.length} students
+                    </span>
+                  </div>
+
+                  {filteredStudents.length === 0 ? (
+                    <div className="empty-state">
+                      <div className="empty-state-icon">👨‍🎓</div>
+                      <p>
+                        No students found in your{' '}
+                        {isTeacher ? 'classes' : 'courses'}.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Class</th>
+                            <th>Gender</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredStudents.map((student) => (
+                            <tr key={student.id}>
+                              <td>
+                                <strong>{student.student_id}</strong>
+                              </td>
+                              <td>
+                                {student.first_name} {student.last_name}
+                              </td>
+                              <td>
+                                {student.class_name ||
+                                  student.department_name ||
+                                  student.level_name ||
+                                  'N/A'}
+                              </td>
+                              <td>{student.gender || 'N/A'}</td>
+                              <td>
+                                <span
+                                  className={`badge ${
+                                    student.is_active
+                                      ? 'badge-success'
+                                      : 'badge-danger'
+                                  }`}
+                                >
+                                  {student.is_active ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ---------- QUESTION BANK ---------- */}
+              {activeTab === 'question-bank' && (
+                <div className="dashboard-section full-width">
+                  <div className="section-header-actions">
+                    <h2>📚 Question Bank</h2>
+                    <div className="header-actions-group">
+                      <button
+                        className="btn-primary"
+                        onClick={() => navigateToQuestionBank('mcq')}
+                      >
+                        📝 Generate Questions with AI
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        onClick={() => navigateToQuestionBank('theory')}
+                      >
+                        📖 Theory Questions
+                      </button>
+                    </div>
+                  </div>
+                  {institution && (
+                    <div className="embedded-frame">
+                      <QuestionBank
+                        institutionId={institution.id}
+                        institutionType={institution.type}
+                        selectable={false}
+                        subjects={subjects}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ---------- LESSON NOTES ---------- */}
+              {activeTab === 'lesson-notes' && (
+                <div className="dashboard-section full-width">
+                  <div className="section-header-actions">
+                    <h2>📖 Lesson Notes</h2>
+                    <div className="header-actions-group">
+                      <button
+                        className="btn-ai"
+                        onClick={() => {
+                          setGenerationType('lesson_note');
+                          setShowGenerateModal(true);
                         }}
                       >
-                        {displayName}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {subjects.length > 0 && (
-              <div className="subjects-list" style={{ marginBottom: '16px' }}>
-                <h3>📚 Your Subjects</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {subjects.map((subject, index) => (
-                    <span
-                      key={index}
-                      style={{
-                        background: '#e0f2fe',
-                        padding: '4px 12px',
-                        borderRadius: '20px',
-                        fontSize: '0.85rem',
-                        color: '#0369a1',
-                      }}
-                    >
-                      {subject}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {uniqueClasses.length > 0 && (
-              <div className="classes-list">
-                <h3>🏫 Your Classes</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {uniqueClasses.map((cls, index) => (
-                    <span
-                      key={index}
-                      style={{
-                        background: '#fef3c7',
-                        padding: '4px 12px',
-                        borderRadius: '20px',
-                        fontSize: '0.85rem',
-                        color: '#92400e',
-                      }}
-                    >
-                      {cls}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* CLASSES & STUDENTS TAB */}
-        {activeTab === 'class-students' && (
-          <div className="dashboard-section">
-            <h2>👨‍🎓 Classes & Students</h2>
-
-            <div
-              className="filter-bar"
-              style={{
-                display: 'flex',
-                gap: '12px',
-                flexWrap: 'wrap',
-                marginBottom: '16px',
-              }}
-            >
-              <select
-                value={selectedClass}
-                onChange={(e) => setSelectedClass(e.target.value)}
-                className="filter-select"
-                style={{
-                  padding: '8px 12px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  flex: '1',
-                  minWidth: '150px',
-                }}
-              >
-                <option value="all">All Classes</option>
-                {uniqueClasses.map((cls) => (
-                  <option key={cls} value={cls}>
-                    {cls}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="🔍 Search students..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="search-input"
-                style={{
-                  padding: '8px 12px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  flex: '2',
-                  minWidth: '200px',
-                }}
-              />
-              <span
-                className="student-count"
-                style={{ padding: '8px 12px', color: '#475569', fontWeight: '600' }}
-              >
-                {filteredStudents.length} students
-              </span>
-            </div>
-
-            {filteredStudents.length === 0 ? (
-              <div
-                className="empty-state"
-                style={{ textAlign: 'center', padding: '40px' }}
-              >
-                <div className="empty-icon" style={{ fontSize: '3rem' }}>
-                  👨‍🎓
-                </div>
-                <p style={{ color: '#6b7a8f' }}>
-                  No students found in your {isTeacher ? 'classes' : 'courses'}.
-                </p>
-              </div>
-            ) : (
-              <div className="table-container" style={{ overflowX: 'auto' }}>
-                <table
-                  className="data-table"
-                  style={{ width: '100%', borderCollapse: 'collapse' }}
-                >
-                  <thead>
-                    <tr style={{ background: '#f1f5f9' }}>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>
-                        Student ID
-                      </th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Name</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Class</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Gender</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredStudents.map((student) => (
-                      <tr
-                        key={student.id}
-                        style={{ borderBottom: '1px solid #f1f5f9' }}
+                        🤖 Generate Lesson Note (1 credit)
+                      </button>
+                      <button
+                        className="btn-primary"
+                        onClick={() => navigateToForm('lesson-note')}
                       >
-                        <td style={{ padding: '8px 12px' }}>
-                          <strong>{student.student_id}</strong>
-                        </td>
-                        <td style={{ padding: '8px 12px' }}>
-                          {student.first_name} {student.last_name}
-                        </td>
-                        <td style={{ padding: '8px 12px' }}>
-                          {student.class_name ||
-                            student.department_name ||
-                            student.level_name ||
-                            'N/A'}
-                        </td>
-                        <td style={{ padding: '8px 12px' }}>{student.gender || 'N/A'}</td>
-                        <td style={{ padding: '8px 12px' }}>
-                          <span
-                            className={`badge ${
-                              student.is_active ? 'badge-success' : 'badge-danger'
-                            }`}
-                            style={{
-                              padding: '2px 10px',
-                              borderRadius: '999px',
-                              fontSize: '0.75rem',
-                              fontWeight: '700',
-                            }}
-                          >
-                            {student.is_active ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* QUESTION BANK TAB */}
-        {activeTab === 'question-bank' && (
-          <div className="dashboard-section full-width">
-            <div
-              className="section-header-actions"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '16px',
-                flexWrap: 'wrap',
-                gap: '10px',
-              }}
-            >
-              <h2 style={{ margin: 0 }}>📚 Question Bank</h2>
-              <div
-                className="header-actions-group"
-                style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
-              >
-                <button
-                  className="btn-primary"
-                  onClick={() => navigateToQuestionBank('mcq')}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  📝 Generate Questions with AI
-                </button>
-                <button
-                  className="btn-secondary"
-                  onClick={() => navigateToQuestionBank('theory')}
-                  style={{
-                    padding: '10px 20px',
-                    background: '#f1f5f9',
-                    color: '#475569',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '10px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  📖 Theory Questions
-                </button>
-              </div>
-            </div>
-
-            {institution && (
-              <div
-                className="embedded-question-bank"
-                style={{
-                  maxHeight: '400px',
-                  overflow: 'auto',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '8px',
-                  padding: '16px',
-                  background: '#fafbfc',
-                }}
-              >
-                <QuestionBank
-                  institutionId={institution.id}
-                  institutionType={institution.type}
-                  selectable={false}
-                  subjects={subjects}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* LESSON NOTES TAB */}
-        {activeTab === 'lesson-notes' && (
-          <div className="dashboard-section full-width">
-            <div
-              className="section-header-actions"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '16px',
-                flexWrap: 'wrap',
-                gap: '10px',
-              }}
-            >
-              <h2 style={{ margin: 0 }}>📖 Lesson Notes</h2>
-              <div
-                className="header-actions-group"
-                style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
-              >
-                <button
-                  className="btn-ai"
-                  onClick={() => {
-                    setGenerationType('lesson_note');
-                    setShowGenerateModal(true);
-                  }}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  🤖 Generate Lesson Note (1 credit)
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={() => navigateToForm('lesson-note')}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  ✏️ Manual Lesson Note
-                </button>
-              </div>
-            </div>
-            {institution && (
-              <LessonNoteManager
-                ref={lessonNoteManagerRef}
-                institutionId={institution.id}
-                type="lesson_note"
-              />
-            )}
-          </div>
-        )}
-
-        {/* LESSON PLANS TAB */}
-        {activeTab === 'lesson-plans' && (
-          <div className="dashboard-section full-width">
-            <div
-              className="section-header-actions"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '16px',
-                flexWrap: 'wrap',
-                gap: '10px',
-              }}
-            >
-              <h2 style={{ margin: 0 }}>📋 Lesson Plans</h2>
-              <div
-                className="header-actions-group"
-                style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
-              >
-                <button
-                  className="btn-ai"
-                  onClick={() => {
-                    setGenerationType('lesson_plan');
-                    setShowGenerateModal(true);
-                  }}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  🤖 Generate Lesson Plan (1 credit)
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={() => navigateToForm('lesson-plan')}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  ✏️ Manual Lesson Plan
-                </button>
-              </div>
-            </div>
-            {institution && (
-              <LessonPlanManager
-                ref={lessonPlanManagerRef}
-                institutionId={institution.id}
-              />
-            )}
-          </div>
-        )}
-
-        {/* CREATE EXAM TAB */}
-        {activeTab === 'create-exam' && (
-          <div className="dashboard-section">
-            {institution && (
-              <ExamManager
-                institutionId={institution.id}
-                subjects={subjects}
-                creditBalance={creditBalance}
-                onCreditChange={loadCreditBalance}
-              />
-            )}
-          </div>
-        )}
-
-        {/* GRADE EXAM TAB */}
-        {activeTab === 'grade-exam' && (
-          <div className="dashboard-section full-width">
-            <div
-              className="grade-header"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '20px',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}
-            >
-              <h2 style={{ margin: 0 }}>📊 Grade & Results</h2>
-              <div
-                className="grade-actions"
-                style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
-              >
-                <button
-                  className="btn-warning"
-                  onClick={handleViewScores}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  📋 View Scores
-                </button>
-                <button
-                  className="btn-purple"
-                  onClick={handleTheoryReview}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #7c3aed, #8b5cf6)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  📝 Theory Review
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={handleResultEntry}
-                  style={{
-                    padding: '10px 20px',
-                    background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    fontFamily: '"Times New Roman", Times, serif',
-                  }}
-                >
-                  📝 Enter Results
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="result-quick-links"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                gap: '12px',
-                marginBottom: '20px',
-              }}
-            >
-              <div
-                className="quick-link-card"
-                style={{
-                  background: '#fef3c7',
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: '1px solid #fde68a',
-                  cursor: 'pointer',
-                }}
-                onClick={handleViewScores}
-              >
-                <span style={{ fontSize: '1.8rem' }}>📋</span>
-                <h4
-                  style={{
-                    margin: '6px 0 2px',
-                    fontSize: '0.95rem',
-                    color: '#92400e',
-                  }}
-                >
-                  View Scores
-                </h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>
-                  Review and approve
-                </p>
-              </div>
-              <div
-                className="quick-link-card"
-                style={{
-                  background: '#f3e8ff',
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: '1px solid #e9d5ff',
-                  cursor: 'pointer',
-                }}
-                onClick={handleTheoryReview}
-              >
-                <span style={{ fontSize: '1.8rem' }}>📝</span>
-                <h4
-                  style={{
-                    margin: '6px 0 2px',
-                    fontSize: '0.95rem',
-                    color: '#6d28d9',
-                  }}
-                >
-                  Theory Review
-                </h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>
-                  Review theory answers
-                </p>
-              </div>
-              <div
-                className="quick-link-card"
-                style={{
-                  background: '#f0f9ff',
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: '1px solid #e0f2fe',
-                  cursor: 'pointer',
-                }}
-                onClick={handleResultEntry}
-              >
-                <span style={{ fontSize: '1.8rem' }}>📝</span>
-                <h4
-                  style={{
-                    margin: '6px 0 2px',
-                    fontSize: '0.95rem',
-                    color: '#0369a1',
-                  }}
-                >
-                  Enter Results
-                </h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>
-                  Enter student scores
-                </p>
-              </div>
-            </div>
-
-            <div id="theory-review-section">
-              <TeacherTheoryReview />
-            </div>
-          </div>
-        )}
-
-        {/* GENERATE MODAL */}
-        {showGenerateModal && (
-          <div className="modal-overlay" onClick={() => setShowGenerateModal(false)}>
-            <div
-              className="modal-content generate-modal"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                maxWidth: '700px',
-                width: '100%',
-                maxHeight: '90vh',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <div className="modal-header">
-                <h3>
-                  {generationType === 'lesson_note' &&
-                    '🤖 Generate Lesson Note (1 credit)'}
-                  {generationType === 'lesson_plan' &&
-                    '🤖 Generate Lesson Plan (1 credit)'}
-                  {generationType === 'mcq' && '🤖 Generate MCQ Questions (FREE)'}
-                  {generationType === 'theory' &&
-                    '🤖 Generate Theory Questions (FREE)'}
-                </h3>
-                <button
-                  className="modal-close"
-                  onClick={() => setShowGenerateModal(false)}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div
-                className="modal-body"
-                style={{ overflowY: 'auto', padding: '20px 24px', flex: 1 }}
-              >
-                <div
-                  style={{
-                    padding: '12px 16px',
-                    background:
-                      generationType === 'mcq'
-                        ? '#dcfce7'
-                        : generationType === 'theory'
-                        ? '#f0f9ff'
-                        : '#fef3c7',
-                    borderRadius: '8px',
-                    marginBottom: '16px',
-                    border: `1px solid ${
-                      generationType === 'mcq'
-                        ? '#86efac'
-                        : generationType === 'theory'
-                        ? '#bae6fd'
-                        : '#fde68a'
-                    }`,
-                  }}
-                >
-                  {generationType === 'mcq' && (
-                    <p style={{ margin: 0, color: '#166534', fontSize: '0.9rem' }}>
-                      ✅ <strong>FREE</strong> — MCQ generation and assignment are
-                      completely free.
-                    </p>
-                  )}
-                  {generationType === 'theory' && (
-                    <p style={{ margin: 0, color: '#0369a1', fontSize: '0.9rem' }}>
-                      ℹ️ <strong>FREE to generate.</strong> When you assign this exam to
-                      students, it costs <strong>1 credit per student</strong> (AI
-                      grading).
-                    </p>
-                  )}
-                  {(generationType === 'lesson_note' ||
-                    generationType === 'lesson_plan') && (
-                    <p style={{ margin: 0, color: '#92400e', fontSize: '0.9rem' }}>
-                      💰 <strong>1 credit</strong> will be deducted from your
-                      institution's balance when saved.
-                    </p>
+                        ✏️ Manual Lesson Note
+                      </button>
+                    </div>
+                  </div>
+                  {institution && (
+                    <LessonNoteManager
+                      ref={lessonNoteManagerRef}
+                      institutionId={institution.id}
+                      type="lesson_note"
+                    />
                   )}
                 </div>
+              )}
 
-                <div className="form-group">
-                  <label>Topic/Subject *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Quadratic Equations, Data Structures"
-                    value={genConfig.topic}
-                    onChange={(e) =>
-                      setGenConfig({ ...genConfig, topic: e.target.value })
-                    }
-                    required
+              {/* ---------- LESSON PLANS ---------- */}
+              {activeTab === 'lesson-plans' && (
+                <div className="dashboard-section full-width">
+                  <div className="section-header-actions">
+                    <h2>📋 Lesson Plans</h2>
+                    <div className="header-actions-group">
+                      <button
+                        className="btn-ai"
+                        onClick={() => {
+                          setGenerationType('lesson_plan');
+                          setShowGenerateModal(true);
+                        }}
+                      >
+                        🤖 Generate Lesson Plan (1 credit)
+                      </button>
+                      <button
+                        className="btn-primary"
+                        onClick={() => navigateToForm('lesson-plan')}
+                      >
+                        ✏️ Manual Lesson Plan
+                      </button>
+                    </div>
+                  </div>
+                  {institution && (
+                    <LessonPlanManager
+                      ref={lessonPlanManagerRef}
+                      institutionId={institution.id}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* ---------- CREATE EXAM ---------- */}
+              {activeTab === 'create-exam' && (
+                <div className="dashboard-section">
+                  {institution && (
+                    <ExamManager
+                      institutionId={institution.id}
+                      subjects={subjects}
+                      creditBalance={creditBalance}
+                      onCreditChange={loadCreditBalance}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* ---------- GRADE & RESULTS ---------- */}
+              {activeTab === 'grade-exam' && (
+                <div className="dashboard-section full-width">
+                  <div className="grade-header">
+                    <h2>📊 Grade &amp; Results</h2>
+                    <div className="grade-actions">
+                      <button className="btn-warning" onClick={handleViewScores}>
+                        📋 View Scores
+                      </button>
+                      <button className="btn-purple" onClick={handleTheoryReview}>
+                        📝 Theory Review
+                      </button>
+                      <button className="btn-primary" onClick={handleResultEntry}>
+                        📝 Enter Results
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="result-quick-links">
+                    <div className="quick-link-card" onClick={handleViewScores}>
+                      <span className="qlc-icon">📋</span>
+                      <h4>View Scores</h4>
+                      <p>Review and approve</p>
+                    </div>
+                    <div className="quick-link-card" onClick={handleTheoryReview}>
+                      <span className="qlc-icon">📝</span>
+                      <h4>Theory Review</h4>
+                      <p>Review theory answers</p>
+                    </div>
+                    <div className="quick-link-card" onClick={handleResultEntry}>
+                      <span className="qlc-icon">📝</span>
+                      <h4>Enter Results</h4>
+                      <p>Enter student scores</p>
+                    </div>
+                  </div>
+
+                  <div className="dashboard-section">
+                    <TeacherTheoryReview />
+                  </div>
+                </div>
+              )}
+
+              {/* ---------- CHECK-IN ---------- */}
+              {activeTab === 'check-in' && user?.id && institution?.id && (
+                <div className="dashboard-section full-width">
+                  <AttendanceScanner
+                    currentUserId={user.id}
+                    institutionId={institution.id}
+                    alreadyCheckedIn={hasCheckedInToday}
+                    onCheckedIn={() => {
+                      loadTodayStatus();
+                      loadCreditBalance();
+                    }}
                   />
                 </div>
+              )}
 
-                <div className="form-group">
-                  <label>Course/Subject Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Mathematics, Computer Science"
-                    value={genConfig.courseName}
-                    onChange={(e) =>
-                      setGenConfig({ ...genConfig, courseName: e.target.value })
-                    }
+              {/* ---------- MY ATTENDANCE ---------- */}
+              {activeTab === 'my-attendance' && user?.id && institution?.id && (
+                <div className="dashboard-section full-width">
+                  <TeacherAttendance
+                    currentUserId={user.id}
+                    institutionId={institution.id}
                   />
                 </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
 
-                <div className="form-group">
-                  <label>Class/Level *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., SS2, 200L, JS3"
-                    value={genConfig.classLevel}
-                    onChange={(e) =>
-                      setGenConfig({ ...genConfig, classLevel: e.target.value })
-                    }
-                    required
-                  />
-                </div>
+      {/* ================= FLOATING CHECK-IN FAB ================= */}
+      {institution?.id && !hasCheckedInToday && (
+        <button
+          className="scan-attendance-fab"
+          onClick={() => setActiveTab('check-in')}
+        >
+          📲 Scan Attendance
+        </button>
+      )}
 
+      {/* ================= GENERATE MODAL ================= */}
+      {showGenerateModal && (
+        <div className="modal-overlay" onClick={() => setShowGenerateModal(false)}>
+          <div
+            className="modal-content generate-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3>
+                {generationType === 'lesson_note' &&
+                  '🤖 Generate Lesson Note (1 credit)'}
+                {generationType === 'lesson_plan' &&
+                  '🤖 Generate Lesson Plan (1 credit)'}
+                {generationType === 'mcq' && '🤖 Generate MCQ Questions'}
+                {generationType === 'theory' &&
+                  '🤖 Generate Theory Questions'}
+              </h3>
+              <button
+                className="modal-close"
+                onClick={() => setShowGenerateModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div
+                className={`modal-info-banner ${
+                  generationType === 'mcq'
+                    ? 'success'
+                    : generationType === 'theory'
+                    ? 'info'
+                    : 'warning'
+                }`}
+              >
+                {generationType === 'theory' && (
+                  <p>
+                    ℹ️ When you assign this exam
+                    to students, it costs <strong>1 credit per student</strong> (AI
+                    grading).
+                  </p>
+                )}
                 {(generationType === 'lesson_note' ||
                   generationType === 'lesson_plan') && (
+                  <p>
+                    💰 <strong>1 credit</strong> will be deducted from your
+                    institution's balance when saved.
+                  </p>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label>Topic/Subject *</label>
+                <input
+                  type="text"
+                  placeholder="e.g., Quadratic Equations, Data Structures"
+                  value={genConfig.topic}
+                  onChange={(e) =>
+                    setGenConfig({ ...genConfig, topic: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Course/Subject Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g., Mathematics, Computer Science"
+                  value={genConfig.courseName}
+                  onChange={(e) =>
+                    setGenConfig({ ...genConfig, courseName: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Class/Level *</label>
+                <input
+                  type="text"
+                  placeholder="e.g., SS2, 200L, JS3"
+                  value={genConfig.classLevel}
+                  onChange={(e) =>
+                    setGenConfig({ ...genConfig, classLevel: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              {(generationType === 'lesson_note' ||
+                generationType === 'lesson_plan') && (
+                <div className="form-group">
+                  <label>Duration (minutes)</label>
+                  <input
+                    type="number"
+                    value={genConfig.duration}
+                    onChange={(e) =>
+                      setGenConfig({
+                        ...genConfig,
+                        duration: parseInt(e.target.value) || 45,
+                      })
+                    }
+                    min="15"
+                    max="120"
+                  />
+                </div>
+              )}
+
+              {(generationType === 'mcq' || generationType === 'theory') && (
+                <>
                   <div className="form-group">
-                    <label>Duration (minutes)</label>
+                    <label>Number of Questions</label>
                     <input
                       type="number"
-                      value={genConfig.duration}
+                      value={genConfig.numberOfQuestions}
                       onChange={(e) =>
                         setGenConfig({
                           ...genConfig,
-                          duration: parseInt(e.target.value) || 45,
+                          numberOfQuestions: parseInt(e.target.value) || 5,
                         })
                       }
-                      min="15"
-                      max="120"
+                      min="1"
+                      max="50"
                     />
                   </div>
-                )}
-
-                {(generationType === 'mcq' || generationType === 'theory') && (
-                  <>
-                    <div className="form-group">
-                      <label>Number of Questions</label>
-                      <input
-                        type="number"
-                        value={genConfig.numberOfQuestions}
-                        onChange={(e) =>
-                          setGenConfig({
-                            ...genConfig,
-                            numberOfQuestions: parseInt(e.target.value) || 5,
-                          })
-                        }
-                        min="1"
-                        max="50"
-                      />
-                    </div>
+                  <div className="form-row">
                     <div className="form-group">
                       <label>Difficulty</label>
                       <select
@@ -1933,134 +1831,90 @@ export const TeacherDashboard = () => {
                         <option value="Professional">Professional</option>
                       </select>
                     </div>
-                  </>
-                )}
+                  </div>
+                </>
+              )}
 
-                <div className="form-group">
-                  <label>Key Areas / Focus (comma separated)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., functions, arrays, recursion"
-                    value={genConfig.keywords}
-                    onChange={(e) =>
-                      setGenConfig({ ...genConfig, keywords: e.target.value })
-                    }
-                  />
-                </div>
+              <div className="form-group">
+                <label>Key Areas / Focus (comma separated)</label>
+                <input
+                  type="text"
+                  placeholder="e.g., functions, arrays, recursion"
+                  value={genConfig.keywords}
+                  onChange={(e) =>
+                    setGenConfig({ ...genConfig, keywords: e.target.value })
+                  }
+                />
+              </div>
 
-                <div className="form-group">
-                  <label>Additional Instructions</label>
-                  <textarea
-                    placeholder="Any specific requirements or focus areas..."
-                    value={genConfig.additionalInstructions}
-                    onChange={(e) =>
-                      setGenConfig({
-                        ...genConfig,
-                        additionalInstructions: e.target.value,
-                      })
-                    }
-                    rows={2}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '6px',
-                      fontSize: '14px',
-                    }}
-                  />
-                </div>
+              <div className="form-group">
+                <label>Additional Instructions</label>
+                <textarea
+                  placeholder="Any specific requirements or focus areas..."
+                  value={genConfig.additionalInstructions}
+                  onChange={(e) =>
+                    setGenConfig({
+                      ...genConfig,
+                      additionalInstructions: e.target.value,
+                    })
+                  }
+                  rows={2}
+                />
+              </div>
 
-                {showGeneratedPreview && generatedContent && (
-                  <div
-                    className="generated-content"
-                    style={{
-                      marginTop: '20px',
-                      border: '1px solid #e5e7eb',
-                      borderRadius: '8px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      className="generated-header"
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '12px 16px',
-                        background: '#f8fafc',
-                        borderBottom: '1px solid #e5e7eb',
-                      }}
-                    >
-                      <h4 style={{ margin: 0 }}>📄 Generated Preview</h4>
-                      <div
-                        className="generated-actions"
-                        style={{ display: 'flex', gap: '8px' }}
+              {showGeneratedPreview && generatedContent && (
+                <div className="generated-content">
+                  <div className="generated-header">
+                    <h4>📄 Generated Preview</h4>
+                    <div className="generated-actions">
+                      <button
+                        className="btn-sm btn-secondary"
+                        onClick={() => {
+                          navigator.clipboard.writeText(generatedContent);
+                          showMessage('success', 'Copied to clipboard!');
+                        }}
                       >
-                        <button
-                          className="btn-sm btn-secondary"
-                          onClick={() => {
-                            navigator.clipboard.writeText(generatedContent);
-                            showMessage('success', 'Copied to clipboard!');
-                          }}
-                        >
-                          📋 Copy
-                        </button>
-                        <button
-                          className="btn-sm btn-primary"
-                          onClick={handleSaveGenerated}
-                        >
-                          💾 Save
-                        </button>
-                      </div>
-                    </div>
-                    <div
-                      className="content-preview"
-                      style={{
-                        padding: '16px',
-                        maxHeight: '300px',
-                        overflowY: 'auto',
-                        background: '#ffffff',
-                      }}
-                    >
-                      <MarkdownRenderer content={generatedContent} />
+                        📋 Copy
+                      </button>
+                      <button
+                        className="btn-sm btn-primary"
+                        onClick={handleSaveGenerated}
+                      >
+                        💾 Save
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
+                  <div className="content-preview">
+                    <MarkdownRenderer content={generatedContent} />
+                  </div>
+                </div>
+              )}
+            </div>
 
-              <div
-                className="modal-footer"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '10px',
-                  padding: '16px 24px',
-                  borderTop: '1px solid #e5e7eb',
-                  flexShrink: 0,
+            <div className="modal-footer">
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  setShowGenerateModal(false);
+                  setShowGeneratedPreview(false);
+                  setGeneratedContent(null);
                 }}
               >
-                <button
-                  className="btn-secondary"
-                  onClick={() => {
-                    setShowGenerateModal(false);
-                    setShowGeneratedPreview(false);
-                    setGeneratedContent(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={handleGenerate}
-                  disabled={generating || !genConfig.topic || !genConfig.classLevel}
-                >
-                  {generating ? 'Generating...' : '🚀 Generate'}
-                </button>
-              </div>
+                Cancel
+              </button>
+              <button
+                className="btn-primary"
+                onClick={handleGenerate}
+                disabled={generating || !genConfig.topic || !genConfig.classLevel}
+              >
+                {generating ? 'Generating…' : '🚀 Generate'}
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
+
+export default TeacherDashboard;

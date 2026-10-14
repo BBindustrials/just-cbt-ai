@@ -1,6 +1,13 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  ReactNode,
+} from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '../services/supabase/supabaseClient';
+import { supabase, withTimeout } from '../services/supabase/supabaseClient';
 
 interface AuthContextType {
   user: User | null;
@@ -9,7 +16,6 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   userRole: string | null;
   userProfile: any | null;
-  // ✅ NEW: A flag to indicate that profile loading is complete after sign-in
   authReady: boolean;
 }
 
@@ -25,7 +31,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<any | null>(null);
-  // ✅ NEW
   const [authReady, setAuthReady] = useState(false);
 
   // ============================================
@@ -34,17 +39,31 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const fetchUserProfile = useCallback(async (userId: string) => {
     try {
       console.log('🔍 Fetching profile for user:', userId);
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
+
+      const { data, error } = await withTimeout(
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .single(),
+        8000,
+        'Fetch user profile'
+      );
 
       if (error) {
         console.error('❌ Error fetching user profile:', error);
-        const { data: { user: authUser } } = await supabase.auth.getUser();
-        const fallbackRole = authUser?.user_metadata?.role || null;
-        setUserRole(fallbackRole);
+        try {
+          const { data: { user: authUser } } = await withTimeout(
+            supabase.auth.getUser(),
+            8000,
+            'Fetch auth user'
+          );
+          const fallbackRole = authUser?.user_metadata?.role || null;
+          setUserRole(fallbackRole);
+        } catch (fallbackErr) {
+          console.warn('⚠️ Fallback role lookup failed:', fallbackErr);
+          setUserRole(null);
+        }
         return null;
       }
 
@@ -64,23 +83,42 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   useEffect(() => {
     let mounted = true;
 
-    // 1. Get initial session
-    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
-      if (!mounted) return;
-
-      console.log('📦 Initial session:', initialSession ? 'Found' : 'None');
-      setSession(initialSession);
-      setUser(initialSession?.user ?? null);
-
-      if (initialSession?.user) {
-        await fetchUserProfile(initialSession.user.id);
-      }
-
+    // Safety net: if anything hangs, unblock the UI after 10s
+    const safetyTimeout = setTimeout(() => {
       if (mounted) {
+        console.warn('⏱️ Auth initialization timed out — forcing ready');
         setLoading(false);
-        setAuthReady(true); // ✅
+        setAuthReady(true);
       }
-    });
+    }, 10000);
+
+    // 1. Get initial session
+    withTimeout(supabase.auth.getSession(), 8000, 'Initial session')
+      .then(async ({ data: { session: initialSession } }) => {
+        if (!mounted) return;
+
+        console.log('📦 Initial session:', initialSession ? 'Found' : 'None');
+        setSession(initialSession);
+        setUser(initialSession?.user ?? null);
+
+        if (initialSession?.user) {
+          await fetchUserProfile(initialSession.user.id);
+        }
+
+        if (mounted) {
+          setLoading(false);
+          setAuthReady(true);
+          clearTimeout(safetyTimeout);
+        }
+      })
+      .catch((err) => {
+        console.error('❌ Initial session fetch failed:', err);
+        if (mounted) {
+          setLoading(false);
+          setAuthReady(true);
+          clearTimeout(safetyTimeout);
+        }
+      });
 
     // 2. Listen for auth changes
     const { data: listener } = supabase.auth.onAuthStateChange(
@@ -95,13 +133,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           if (newSession?.user) {
             await fetchUserProfile(newSession.user.id);
           }
-          setAuthReady(true); // ✅
+          setAuthReady(true);
         } else if (event === 'SIGNED_OUT') {
           setSession(null);
           setUser(null);
           setUserProfile(null);
           setUserRole(null);
-          setAuthReady(false); // ✅
+          setAuthReady(false);
         } else if (event === 'USER_UPDATED') {
           setUser(newSession?.user ?? null);
         }
@@ -112,6 +150,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     return () => {
       mounted = false;
+      clearTimeout(safetyTimeout);
       listener.subscription.unsubscribe();
     };
   }, [fetchUserProfile]);
@@ -121,13 +160,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // ============================================
   const signOut = async () => {
     try {
-      await supabase.auth.signOut();
+      await withTimeout(supabase.auth.signOut(), 8000, 'Sign out');
+    } catch (err) {
+      console.warn('Sign out timed out — clearing local state anyway:', err);
     } finally {
       setUser(null);
       setSession(null);
       setUserProfile(null);
       setUserRole(null);
-      setAuthReady(false); // ✅
+      setAuthReady(false);
     }
   };
 
@@ -138,10 +179,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     signOut,
     userRole,
     userProfile,
-    authReady, // ✅ Expose it
+    authReady,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {

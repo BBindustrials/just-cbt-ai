@@ -1749,3 +1749,145 @@
 .marks-input-wrapper input[type="number"] {
   -moz-appearance: textfield;
 }
+
+/* ==========================================================================
+   STATUS BADGES — deep-blue theme, high contrast
+   ========================================================================== */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.status-draft {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.status-published {
+  background: linear-gradient(135deg, #1e3a8a, #1e40af);
+  color: #ffffff;
+  border-color: #1e3a8a;
+  box-shadow: 0 2px 6px rgba(30, 58, 138, 0.25);
+}
+
+.status-active {
+  background: linear-gradient(135deg, #15803d, #166534);
+  color: #ffffff;
+  border-color: #15803d;
+  box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);
+}
+
+.status-closed {
+  background: linear-gradient(135deg, #b91c1c, #991b1b);
+  color: #ffffff;
+  border-color: #b91c1c;
+  box-shadow: 0 2px 6px rgba(185, 28, 28, 0.25);
+}
+
+.status-archived {
+  background: #475569;
+  color: #ffffff;
+  border-color: #334155;
+}
+
+/* ==========================================================================
+   NUMBER INPUTS — allow full clear, less spinner fighting
+   ========================================================================== */
+.form-group input[type='number'] {
+  /* Keep the spinner but make it less prominent */
+  -moz-appearance: textfield;
+}
+
+.form-group input[type='number']::-webkit-outer-spin-button,
+.form-group input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.form-group input[type='number']:focus {
+  outline: none;
+  border-color: #1e40af;
+  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
+}
+
+/* Marks input in the question selection — same treatment */
+.marks-input-wrapper input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+.marks-input-wrapper input[type='number']::-webkit-outer-spin-button,
+.marks-input-wrapper input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Placeholder styles so empty input reads clearly */
+.form-group input[type='number']::placeholder,
+.marks-input-wrapper input[type='number']::placeholder {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   BADGE CONTRAST FIXES — deep blue theme (ExamManager)
+   ========================================================================== */
+
+/* ---- 1 CREDIT/STUDENT pill on exam cards ---- */
+.exam-card .badge-info {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px !important;
+  box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
+}
+
+/* ---- MCQ / Theory breakdown pills ---- */
+.exam-card .mcq-badge {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-weight: 800 !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  letter-spacing: 0.3px !important;
+  box-shadow: 0 2px 5px rgba(30, 58, 138, 0.22) !important;
+}
+
+.exam-card .theory-badge {
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border: 1px solid #fcd34d !important;
+  font-weight: 800 !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  letter-spacing: 0.3px !important;
+}
+
+/* ---- Category pills on the top of each card (MCQ FREE / Theory AI Credits / Free) ---- */
+.exam-card .badge-success {
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+  box-shadow: 0 2px 5px rgba(21, 128, 61, 0.22) !important;
+}
+
+.exam-card .badge-warning {
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border: 1px solid #fcd34d !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+}

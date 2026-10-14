@@ -2,6 +2,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase, supabaseAdmin } from '../../services/supabase/supabaseClient';
 import './StudentCredentials.css';
+import {
+  makeStudentEmail,
+  generateSecurePassword,
+} from '../../services/supabase/studentCredentials';
 
 // ============================================
 // TYPES
@@ -268,9 +272,6 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({
 
       // If we're suspending or withdrawing, also disable their profiles
       if (status === 'suspended' || status === 'withdrawn') {
-        const profileIds = students
-          .filter((s) => ids.includes(s.id))
-          .map((s) => s.id);
         // We don't have profile_id in StudentCredential — reload after update.
         await supabase
           .from('profiles')
@@ -343,11 +344,8 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({
 
       for (const student of studentsWithoutAccounts) {
         try {
-          const randomSuffix = Math.floor(Math.random() * 9999)
-            .toString()
-            .padStart(4, '0');
-          const email = `${student.first_name.toLowerCase()}.${student.last_name.toLowerCase()}.${randomSuffix}@${abbr}.justcbt.com`;
-          const password = `${student.last_name}${Math.floor(1000 + Math.random() * 9000)}!`;
+          const { email } = makeStudentEmail(student.first_name, student.last_name, abbr);
+          const password = generateSecurePassword();
 
           let userId: string | null = null;
           const { data: authData, error: authError } =
@@ -494,9 +492,7 @@ export const StudentCredentials: React.FC<StudentCredentialsProps> = ({
         return;
       }
 
-      const newPassword = `${student.last_name}${Math.floor(
-        1000 + Math.random() * 9000
-      )}!`;
+      const newPassword = generateSecurePassword();
 
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
         student.profile_id,

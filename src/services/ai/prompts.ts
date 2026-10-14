@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export interface PromptConfig {
-  institutionType: 'Secondary' | 'University' | 'School';
+  institutionType:
+    | 'Secondary'
+    | 'University'
+    | 'Polytechnic'
+    | 'College'
+    | 'School';
   topic: string;
   courseName: string;
   classLevel: string;
@@ -12,6 +17,14 @@ export interface PromptConfig {
   additionalInstructions?: string;
   examStandard?: 'WAEC' | 'NECO' | 'JAMB' | 'University' | 'Professional';
   questionTypes?: ('MCQ' | 'Theory')[];
+
+  // ---- NEW fields used by university-level generation ----
+  department?: string;
+  faculty?: string;
+  levelCategory?: 'undergraduate' | 'postgraduate';
+
+  // ---- NEW field used by document extraction (PDF / DOCX / TXT) ----
+  sourceDocumentText?: string;
 }
 
 export interface PromptTemplate {
@@ -21,16 +34,58 @@ export interface PromptTemplate {
 }
 
 // ============================================
+// SHARED MATH FORMATTING BLOCK
+// Used inside the JSON prompts so the model stops
+// dropping backslashes and fragmenting dollar signs.
+// ============================================
+const MATH_FORMATTING_BLOCK = `
+MATHEMATICS FORMATTING (CRITICAL):
+- Wrap the ENTIRE mathematical expression in a single pair of dollars,
+  not fragments.
+  Wrong: "45$\\sqrt{3}$ metres" — dollars only wrap part of the math
+  Right: "$45\\sqrt{3}$ metres" — dollars wrap the whole expression
+- NEVER drop the leading backslash from a LaTeX command.
+  Wrong: 30^\\circ, sqrt3, fractext{opp}{adj}
+  Right: $30^\\circ$, $\\sqrt{3}$, $\\frac{\\text{opp}}{\\text{adj}}$
+- Fractions: $\\frac{numerator}{denominator}$.
+- Square roots: $\\sqrt{expression}$.
+- Degrees: $^\\circ$ or the word "degrees".
+- When unsure how to format an expression, wrap the whole formula in $ ... $.
+`;
+
+// ============================================
+// SHARED JSON DISCIPLINE BLOCK
+// Prevents the "let me recheck" spiral you saw in
+// the trigonometry question that crashed generation.
+// ============================================
+const JSON_DISCIPLINE_BLOCK = `
+RESPONSE RULES (CRITICAL):
+- Output ONLY the JSON array. No prose before or after.
+- NO "let me recheck", "wait", "let's re-evaluate", or any internal
+  deliberation. If numbers don't cleanly match an option, quietly pick
+  the closest plausible option and move on.
+- Do NOT reference the answer choices inside the "explanation" field.
+  Explanations must be concise (2-4 sentences) and self-contained.
+- If a question would need more than 3 sentences to explain, simplify
+  the question itself rather than writing a long explanation.
+- The "explanation" field must be ONE short paragraph. Never more.
+- Every option must be unique — no duplicate answers.
+- Every field must be present. Do not omit any field.
+`;
+
+// ============================================
 // LESSON NOTE PROMPT
 // ============================================
 
 export const lessonNotePrompt: PromptTemplate = {
-  system: `You are an expert Nigerian educator and curriculum developer. 
+  system: `You are an expert Nigerian educator and curriculum developer.
 You specialize in creating comprehensive lesson notes for secondary schools and universities in Nigeria.
 Your responses must be in valid Markdown format with proper headings, lists, and formatting.
 For mathematical expressions, use LaTeX notation enclosed in $$ for display math and $ for inline math.
 Never use asterisks (*) or underscores (_) for emphasis - use proper HTML or Markdown formatting.
-Use proper Nigerian context, examples, and references.`,
+Use proper Nigerian context, examples, and references.
+
+${MATH_FORMATTING_BLOCK}`,
 
   user: (config: PromptConfig) => {
     return `
@@ -40,6 +95,9 @@ Generate a comprehensive lesson note for:
 - Topic: ${config.topic}
 - Class/Level: ${config.classLevel}
 - Duration: ${config.duration || 45} minutes
+${config.department ? `- Department: ${config.department}` : ''}
+${config.faculty ? `- Faculty: ${config.faculty}` : ''}
+${config.levelCategory ? `- Level Category: ${config.levelCategory}` : ''}
 ${config.keywords ? `- Key Areas/Focus: ${config.keywords}` : ''}
 ${config.additionalInstructions ? `- Additional Instructions: ${config.additionalInstructions}` : ''}
 ${config.examStandard ? `- Exam Standard: ${config.examStandard}` : ''}
@@ -101,7 +159,7 @@ Important: Do NOT use asterisks (*) or underscores (_) for emphasis. Use proper 
 Use clear, professional Nigerian English throughout.
 `;
   },
-  format: 'markdown'
+  format: 'markdown',
 };
 
 // ============================================
@@ -113,7 +171,9 @@ export const lessonPlanPrompt: PromptTemplate = {
 You specialize in creating detailed lesson plans for Nigerian educational institutions.
 Your responses must be in valid Markdown format with proper structure.
 For mathematical expressions, use LaTeX notation.
-Use proper Nigerian educational context.`,
+Use proper Nigerian educational context.
+
+${MATH_FORMATTING_BLOCK}`,
 
   user: (config: PromptConfig) => {
     return `
@@ -123,6 +183,9 @@ Generate a detailed lesson plan for:
 - Topic: ${config.topic}
 - Class/Level: ${config.classLevel}
 - Duration: ${config.duration || 45} minutes
+${config.department ? `- Department: ${config.department}` : ''}
+${config.faculty ? `- Faculty: ${config.faculty}` : ''}
+${config.levelCategory ? `- Level Category: ${config.levelCategory}` : ''}
 ${config.keywords ? `- Key Areas/Focus: ${config.keywords}` : ''}
 ${config.additionalInstructions ? `- Additional Instructions: ${config.additionalInstructions}` : ''}
 ${config.examStandard ? `- Exam Standard: ${config.examStandard}` : ''}
@@ -200,11 +263,11 @@ By the end of this lesson, students should be able to:
 Important: Do NOT use asterisks (*) or underscores (_) for emphasis. Use proper Markdown syntax.
 `;
   },
-  format: 'markdown'
+  format: 'markdown',
 };
 
 // ============================================
-// MCQ GENERATION PROMPT - UPDATED (No marks)
+// MCQ GENERATION PROMPT
 // ============================================
 
 export const mcqPrompt: PromptTemplate = {
@@ -218,16 +281,38 @@ NO trailing commas.
 NO comments.
 NO markdown formatting.
 Use Nigerian context and examples.
-For mathematical expressions, use LaTeX notation.`,
+For mathematical expressions, use LaTeX notation.
+
+${MATH_FORMATTING_BLOCK}
+
+${JSON_DISCIPLINE_BLOCK}`,
 
   user: (config: PromptConfig) => {
+    const hasDocument = Boolean(config.sourceDocumentText?.trim());
+
     return `Generate ${config.numberOfQuestions || 10} multiple-choice questions for:
 Topic: ${config.topic}
 Course: ${config.courseName || config.topic}
 Level: ${config.classLevel}
 Difficulty: ${config.difficulty || 'Medium'}
+${config.department ? `Department: ${config.department}` : ''}
+${config.faculty ? `Faculty: ${config.faculty}` : ''}
+${config.levelCategory ? `Level Category: ${config.levelCategory}` : ''}
 ${config.keywords ? `Focus areas: ${config.keywords}` : ''}
 ${config.examStandard ? `Exam Standard: ${config.examStandard}` : ''}
+${config.additionalInstructions ? `Additional instructions: ${config.additionalInstructions}` : ''}
+
+${hasDocument ? `
+--- SOURCE DOCUMENT ---
+The following is the source material. Extract and adapt questions from it.
+If the document contains questions, reuse them (with corrections if needed).
+If the document contains only content, generate NEW questions based on it.
+Do NOT invent facts that contradict the document.
+
+${config.sourceDocumentText}
+
+--- END SOURCE DOCUMENT ---
+` : ''}
 
 Return ONLY a JSON array like this:
 [
@@ -238,7 +323,7 @@ Return ONLY a JSON array like this:
     "option_c": "Option C",
     "option_d": "Option D",
     "correct_answer": "A",
-    "explanation": "Why this is correct",
+    "explanation": "Why this is correct (2-4 sentences only)",
     "difficulty": "${config.difficulty || 'Medium'}",
     "topic": "${config.topic}",
     "cognitive_level": "Application",
@@ -253,13 +338,15 @@ Rules:
 - Use Nigerian examples where possible (Lagos, Abuja, Naira, etc.)
 - The JSON must be parseable
 - Return ONLY the JSON array, nothing else
-- Do NOT include a "marks" field`
+- Do NOT include a "marks" field
+- Option text must be UNIQUE — no duplicate options
+- Explanations must be SHORT (2-4 sentences). Do not include deliberation.`;
   },
-  format: 'json'
+  format: 'json',
 };
 
 // ============================================
-// THEORY QUESTIONS GENERATION PROMPT - UPDATED (No marks)
+// THEORY QUESTIONS GENERATION PROMPT
 // ============================================
 
 export const theoryPrompt: PromptTemplate = {
@@ -268,17 +355,40 @@ You specialize in creating high-quality theory questions.
 Your responses must be in valid JSON format.
 Each question should include model answer and marking rubric.
 Return ONLY valid JSON. NO trailing commas.
-Keep the question_text as a single string with \\n for line breaks.`,
+Keep the question_text as a single string with \\n for line breaks.
+For mathematical expressions, use LaTeX notation.
+
+${MATH_FORMATTING_BLOCK}
+
+${JSON_DISCIPLINE_BLOCK}`,
 
   user: (config: PromptConfig) => {
     const isSecondary = config.institutionType === 'Secondary';
+    const hasDocument = Boolean(config.sourceDocumentText?.trim());
+
     return `Generate ${config.numberOfQuestions || 5} theory questions for:
 Topic: ${config.topic}
 Course: ${config.courseName || config.topic}
 Level: ${config.classLevel}
 Difficulty: ${config.difficulty || 'Medium'}
+${config.department ? `Department: ${config.department}` : ''}
+${config.faculty ? `Faculty: ${config.faculty}` : ''}
+${config.levelCategory ? `Level Category: ${config.levelCategory}` : ''}
 ${config.keywords ? `Focus: ${config.keywords}` : ''}
 ${config.examStandard ? `Standard: ${config.examStandard}` : ''}
+${config.additionalInstructions ? `Additional instructions: ${config.additionalInstructions}` : ''}
+
+${hasDocument ? `
+--- SOURCE DOCUMENT ---
+The following is the source material. Extract and adapt questions from it.
+If the document contains questions, reuse them (with corrections if needed).
+If the document contains only content, generate NEW questions based on it.
+Do NOT invent facts that contradict the document.
+
+${config.sourceDocumentText}
+
+--- END SOURCE DOCUMENT ---
+` : ''}
 
 ${isSecondary ? `
 Each question must have sub-questions (a, b, c, d)
@@ -291,7 +401,7 @@ Return a JSON array like this:
 [
   {
     "question_text": "Question text here with \\n for new lines and (a), (b), (c), (d) sub-questions",
-    "model_answer": "Detailed model answer with key points",
+    "model_answer": "Detailed model answer with key points (concise paragraphs)",
     "marking_rubric": {
       "criteria": ["Criterion 1", "Criterion 2"],
       "marks_allocation": [4, 3, 3, 2.5],
@@ -307,16 +417,19 @@ IMPORTANT RULES:
 - question_text must be a SINGLE string - use \\n for new lines
 - Return ONLY the JSON array
 - NO comments or explanations outside the JSON
-- Do NOT include a "marks" field in the question object`
+- Do NOT include a "marks" field in the question object
+- Model answers must be concise. Do not include internal deliberation.`;
   },
-  format: 'json'
+  format: 'json',
 };
 
 // ============================================
 // PROMPT FACTORY - Get prompt by type
 // ============================================
 
-export const getPrompt = (type: 'lesson_note' | 'lesson_plan' | 'mcq' | 'theory'): PromptTemplate => {
+export const getPrompt = (
+  type: 'lesson_note' | 'lesson_plan' | 'mcq' | 'theory'
+): PromptTemplate => {
   switch (type) {
     case 'lesson_note':
       return lessonNotePrompt;

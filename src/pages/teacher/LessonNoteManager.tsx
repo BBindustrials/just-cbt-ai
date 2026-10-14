@@ -1,18 +1,18 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
-import { supabase } from '../../services/supabase/supabaseClient';
+import { supabase, withTimeout } from '../../services/supabase/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { MarkdownRenderer } from '../../components/common/MarkdownRenderer';
 import './LessonNoteManager.css';
 
 // Import libraries for export
 import { jsPDF } from 'jspdf';
-import { 
-  Document, 
-  Packer, 
-  Paragraph, 
-  TextRun, 
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
   AlignmentType,
   convertInchesToTwip,
   Table,
@@ -46,7 +46,7 @@ export interface LessonNoteManagerRef {
   deductCredits: (amount: number, description: string) => Promise<boolean>;
   checkCredits: (amount: number) => Promise<boolean>;
   refreshCreditBalance: () => Promise<void>;
-  refreshNotes: () => Promise<void>;  // ⬅️ ADD
+  refreshNotes: () => Promise<void>;
 }
 
 const CREDIT_COST_PER_GENERATION = 1;
@@ -103,16 +103,14 @@ const parseContentForPDF = (content: string): ParsedItem[] => {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    
+
     if (!trimmed) {
       flushList();
       flushTable();
       continue;
     }
 
-    // ============================================
     // TABLE DETECTION
-    // ============================================
     const isTableRow = /^\|.*\|$/.test(trimmed);
     const isSeparatorRow = /^\|[\s\-:|]+\|$/.test(trimmed);
 
@@ -121,12 +119,12 @@ const parseContentForPDF = (content: string): ParsedItem[] => {
         inTable = true;
         continue;
       }
-      
+
       const cells = trimmed
         .slice(1, -1)
         .split('|')
-        .map(cell => cell.trim().replace(/\*\*/g, '').replace(/\*/g, ''));
-      
+        .map((cell) => cell.trim().replace(/\*\*/g, '').replace(/\*/g, ''));
+
       currentTable.push(cells);
       inTable = true;
       continue;
@@ -212,17 +210,21 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
     const typeLabel = isLessonNote ? 'Manual Lesson Note' : 'Manual Lesson Plan';
 
     // ============================================
-    // CREDIT MANAGEMENT
+    // CREDIT MANAGEMENT — all wrapped with withTimeout
     // ============================================
     const loadCreditBalance = async () => {
       if (!institutionId) return;
       setLoadingBalance(true);
       try {
-        const { data, error } = await supabase
-          .from('credits')
-          .select('balance')
-          .eq('institution_id', institutionId)
-          .maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase
+            .from('credits')
+            .select('balance')
+            .eq('institution_id', institutionId)
+            .maybeSingle(),
+          15000,
+          'Load credit balance'
+        );
 
         if (error && error.code !== 'PGRST116') throw error;
         setCreditBalance(data?.balance || 0);
@@ -236,18 +238,25 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
     const checkCredits = async (amount: number): Promise<boolean> => {
       if (!institutionId) return false;
       try {
-        const { data, error } = await supabase
-          .from('credits')
-          .select('balance')
-          .eq('institution_id', institutionId)
-          .maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase
+            .from('credits')
+            .select('balance')
+            .eq('institution_id', institutionId)
+            .maybeSingle(),
+          15000,
+          'Check credits'
+        );
 
         if (error) throw error;
         const balance = data?.balance || 0;
         setCreditBalance(balance);
 
         if (balance < amount) {
-          showMessage('error', `❌ Insufficient credits. You need ${amount} credit(s). Institution balance: ${balance}`);
+          showMessage(
+            'error',
+            `❌ Insufficient credits. You need ${amount} credit(s). Institution balance: ${balance}`
+          );
           return false;
         }
         return true;
@@ -257,15 +266,22 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
       }
     };
 
-    const deductCredits = async (amount: number, description: string): Promise<boolean> => {
+    const deductCredits = async (
+      amount: number,
+      description: string
+    ): Promise<boolean> => {
       if (!institutionId || !user?.id) return false;
 
       try {
-        const { data: creditData, error: fetchError } = await supabase
-          .from('credits')
-          .select('balance, lifetime_used')
-          .eq('institution_id', institutionId)
-          .maybeSingle();
+        const { data: creditData, error: fetchError } = await withTimeout(
+          supabase
+            .from('credits')
+            .select('balance, lifetime_used')
+            .eq('institution_id', institutionId)
+            .maybeSingle(),
+          15000,
+          'Fetch credit record'
+        );
 
         if (fetchError) throw fetchError;
         if (!creditData) {
@@ -274,34 +290,43 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         }
 
         if (creditData.balance < amount) {
-          showMessage('error', `❌ Insufficient credits. Need ${amount}. Balance: ${creditData.balance}`);
+          showMessage(
+            'error',
+            `❌ Insufficient credits. Need ${amount}. Balance: ${creditData.balance}`
+          );
           return false;
         }
 
         const newBalance = creditData.balance - amount;
         const newLifetimeUsed = (creditData.lifetime_used || 0) + amount;
 
-        const { error: updateError } = await supabase
-          .from('credits')
-          .update({
-            balance: newBalance,
-            lifetime_used: newLifetimeUsed,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('institution_id', institutionId);
+        const { error: updateError } = await withTimeout(
+          supabase
+            .from('credits')
+            .update({
+              balance: newBalance,
+              lifetime_used: newLifetimeUsed,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('institution_id', institutionId),
+          15000,
+          'Update credit balance'
+        );
 
         if (updateError) throw updateError;
 
-        await supabase
-          .from('credit_transactions')
-          .insert({
+        await withTimeout(
+          supabase.from('credit_transactions').insert({
             institution_id: institutionId,
             user_id: user.id,
             amount: -amount,
             balance_after: newBalance,
             type: 'usage',
             description,
-          });
+          }),
+          15000,
+          'Log credit transaction'
+        );
 
         setCreditBalance(newBalance);
         return true;
@@ -316,32 +341,39 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
       deductCredits,
       checkCredits,
       refreshCreditBalance: loadCreditBalance,
-      refreshNotes: loadNotes,  // ⬅️ ADD
+      refreshNotes: loadNotes,
     }));
 
     // ============================================
-    // LOAD NOTES
+    // LOAD NOTES — wrapped with withTimeout
     // ============================================
     const loadNotes = async () => {
       if (!user?.id) return;
       setLoading(true);
       try {
-        const { data, error } = await supabase
-          .from('lesson_notes')
-          .select('*')
-          .eq('created_by', user.id)
-          .order('created_at', { ascending: false });
-        
+        const { data, error } = await withTimeout(
+          supabase
+            .from('lesson_notes')
+            .select('*')
+            .eq('created_by', user.id)
+            .order('created_at', { ascending: false }),
+          15000,
+          'Load lesson notes'
+        );
+
         if (error) throw error;
-        
+
         const filtered = (data || []).filter((item: any) => {
           if (isLessonNote) {
-            return item.title?.includes('Lesson Note') || !item.title?.includes('Lesson Plan');
+            return (
+              item.title?.includes('Lesson Note') ||
+              !item.title?.includes('Lesson Plan')
+            );
           } else {
             return item.title?.includes('Lesson Plan');
           }
         });
-        
+
         setNotes(filtered);
       } catch (error) {
         console.error('Error loading notes:', error);
@@ -371,10 +403,11 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
     const handleDeleteNote = async (id: string) => {
       if (!confirm(`Are you sure you want to delete this ${typeLabel}?`)) return;
       try {
-        const { error } = await supabase
-          .from('lesson_notes')
-          .delete()
-          .eq('id', id);
+        const { error } = await withTimeout(
+          supabase.from('lesson_notes').delete().eq('id', id),
+          15000,
+          'Delete note'
+        );
         if (error) throw error;
         showMessage('success', `${typeLabel} deleted successfully`);
         await loadNotes();
@@ -385,12 +418,19 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
     const handleTogglePublish = async (note: LessonNote) => {
       try {
-        const { error } = await supabase
-          .from('lesson_notes')
-          .update({ is_published: !note.is_published })
-          .eq('id', note.id);
+        const { error } = await withTimeout(
+          supabase
+            .from('lesson_notes')
+            .update({ is_published: !note.is_published })
+            .eq('id', note.id),
+          15000,
+          'Toggle publish state'
+        );
         if (error) throw error;
-        showMessage('success', `${typeLabel} ${note.is_published ? 'unpublished' : 'published'} successfully`);
+        showMessage(
+          'success',
+          `${typeLabel} ${note.is_published ? 'unpublished' : 'published'} successfully`
+        );
         await loadNotes();
       } catch (error: any) {
         showMessage('error', `Failed to update: ${error.message}`);
@@ -413,21 +453,28 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         const maxWidth = pageWidth - margin * 2;
         let y = margin;
 
-        // ----- Helpers -----
-        const addText = (text: string, size: number, style: 'normal' | 'bold' | 'italic' = 'normal', align: 'left' | 'center' = 'left') => {
+        const addText = (
+          text: string,
+          size: number,
+          style: 'normal' | 'bold' | 'italic' = 'normal',
+          align: 'left' | 'center' = 'left'
+        ) => {
           if (!text || text.trim() === '') return;
           const lines = pdf.splitTextToSize(text, maxWidth);
           const lineHeight = size * 0.45 + 1.5;
           const totalHeight = lines.length * lineHeight;
-          
+
           if (y + totalHeight > pageHeight - margin) {
             pdf.addPage();
             y = margin;
           }
-          
+
           pdf.setFontSize(size);
-          pdf.setFont('times', style === 'bold' ? 'bold' : style === 'italic' ? 'italic' : 'normal');
-          
+          pdf.setFont(
+            'times',
+            style === 'bold' ? 'bold' : style === 'italic' ? 'italic' : 'normal'
+          );
+
           if (align === 'center') {
             pdf.text(lines, pageWidth / 2, y, { align: 'center' });
           } else {
@@ -447,7 +494,6 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           y += 8;
         };
 
-        // ----- TABLE RENDERER -----
         const addTable = (rows: string[][]) => {
           if (!rows || rows.length === 0) return;
 
@@ -460,19 +506,24 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           const getRowHeight = (row: string[]): number => {
             let maxLines = 1;
             row.forEach((cell) => {
-              const lines = pdf.splitTextToSize(cell || '', colWidth - cellPadding * 2);
+              const lines = pdf.splitTextToSize(
+                cell || '',
+                colWidth - cellPadding * 2
+              );
               maxLines = Math.max(maxLines, lines.length);
             });
             return maxLines * lineHeight + cellPadding * 2;
           };
 
-          const tableHeight = rows.reduce((sum, row) => sum + getRowHeight(row), 0);
+          const tableHeight = rows.reduce(
+            (sum, row) => sum + getRowHeight(row),
+            0
+          );
           if (y + tableHeight > pageHeight - margin) {
             pdf.addPage();
             y = margin;
           }
 
-          // ----- Header Row -----
           const headerHeight = getRowHeight(rows[0]);
           pdf.setFillColor(26, 54, 93);
           pdf.rect(margin, y, maxWidth, headerHeight, 'F');
@@ -483,12 +534,14 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
           rows[0].forEach((cell, i) => {
             const x = margin + i * colWidth + cellPadding;
-            const lines = pdf.splitTextToSize(cell || '', colWidth - cellPadding * 2);
+            const lines = pdf.splitTextToSize(
+              cell || '',
+              colWidth - cellPadding * 2
+            );
             pdf.text(lines, x, y + cellPadding + fontSize * 0.35);
           });
           y += headerHeight;
 
-          // ----- Body Rows -----
           pdf.setTextColor(0, 0, 0);
           pdf.setFont('times', 'normal');
 
@@ -500,25 +553,24 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
               y = margin;
             }
 
-            // Alternating row background
             if (r % 2 === 0) {
               pdf.setFillColor(248, 250, 252);
               pdf.rect(margin, y, maxWidth, rowHeight, 'F');
             }
 
-            // Row border
             pdf.setDrawColor(200, 200, 200);
             pdf.setLineWidth(0.3);
             pdf.rect(margin, y, maxWidth, rowHeight);
 
-            // Cell text
             rows[r].forEach((cell, i) => {
               const x = margin + i * colWidth + cellPadding;
-              const lines = pdf.splitTextToSize(cell || '', colWidth - cellPadding * 2);
+              const lines = pdf.splitTextToSize(
+                cell || '',
+                colWidth - cellPadding * 2
+              );
               pdf.text(lines, x, y + cellPadding + fontSize * 0.35);
             });
 
-            // Vertical dividers
             for (let i = 1; i < numCols; i++) {
               const x = margin + i * colWidth;
               pdf.line(x, y, x, y + rowHeight);
@@ -530,19 +582,20 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           y += 5;
         };
 
-        // ----- BUILD PDF -----
         const cleanTitle = note.title.replace(/\*\*/g, '').replace(/\*/g, '');
         addText(cleanTitle, 18, 'bold', 'center');
         y += 3;
 
-        const metaText = `Topic: ${note.topic || 'General'}  |  Duration: ${note.duration_minutes || 45} minutes`;
+        const metaText = `Topic: ${note.topic || 'General'}  |  Duration: ${
+          note.duration_minutes || 45
+        } minutes`;
         addText(metaText, 10, 'normal', 'center');
         y += 3;
 
         addSeparator();
 
         const parsedContent = parseContentForPDF(note.content);
-        
+
         for (const item of parsedContent) {
           if (item.type === 'heading') {
             const size = item.level === 1 ? 14 : item.level === 2 ? 12 : 11;
@@ -559,15 +612,18 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
               const cleanLi = cleanForPDF(li);
               if (cleanLi) {
                 const indent = 8;
-                const lines = pdf.splitTextToSize(`• ${cleanLi}`, maxWidth - indent);
+                const lines = pdf.splitTextToSize(
+                  `• ${cleanLi}`,
+                  maxWidth - indent
+                );
                 const lineHeight = 10 * 0.45 + 1.5;
                 const totalHeight = lines.length * lineHeight;
-                
+
                 if (y + totalHeight > pageHeight - margin) {
                   pdf.addPage();
                   y = margin;
                 }
-                
+
                 pdf.setFontSize(10);
                 pdf.setFont('times', 'normal');
                 pdf.text(lines, margin + indent, y);
@@ -585,16 +641,21 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           }
         }
 
-        // Footer
         y += 4;
         if (y + 20 > pageHeight - margin) {
           pdf.addPage();
           y = margin;
         }
         addSeparator();
-        addText(`Generated by JustCBT • ${new Date().toLocaleDateString()}`, 8, 'normal', 'center');
+        addText(
+          `Generated by JustCBT • ${new Date().toLocaleDateString()}`,
+          8,
+          'normal',
+          'center'
+        );
 
-        const fileName = note.title.replace(/[^a-zA-Z0-9]/g, '_') || 'lesson-note';
+        const fileName =
+          note.title.replace(/[^a-zA-Z0-9]/g, '_') || 'lesson-note';
         pdf.save(`${fileName}.pdf`);
         showMessage('success', '✅ PDF exported successfully!');
       } catch (error: any) {
@@ -616,13 +677,31 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
       try {
         const children: (Paragraph | Table)[] = [];
 
-        const addParagraph = (text: string, bold: boolean = false, italic: boolean = false, size: number = 22, alignment: AlignmentType = AlignmentType.LEFT) => {
-          const cleanText = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/_/g, '').trim();
+        const addParagraph = (
+          text: string,
+          bold: boolean = false,
+          italic: boolean = false,
+          size: number = 22,
+          alignment: AlignmentType = AlignmentType.LEFT
+        ) => {
+          const cleanText = text
+            .replace(/\*\*/g, '')
+            .replace(/\*/g, '')
+            .replace(/_/g, '')
+            .trim();
           if (!cleanText) return;
-          
+
           children.push(
             new Paragraph({
-              children: [new TextRun({ text: cleanText, size, bold, italic, font: 'Times New Roman' })],
+              children: [
+                new TextRun({
+                  text: cleanText,
+                  size,
+                  bold,
+                  italic,
+                  font: 'Times New Roman',
+                }),
+              ],
               alignment,
               spacing: { before: 100, after: 100 },
             })
@@ -630,12 +709,25 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         };
 
         const addHeading = (text: string, level: number) => {
-          const cleanText = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/_/g, '').trim();
+          const cleanText = text
+            .replace(/\*\*/g, '')
+            .replace(/\*/g, '')
+            .replace(/_/g, '')
+            .trim();
           if (!cleanText) return;
-          const size = level === 1 ? 28 : level === 2 ? 24 : level === 3 ? 20 : 18;
+          const size =
+            level === 1 ? 28 : level === 2 ? 24 : level === 3 ? 20 : 18;
           children.push(
             new Paragraph({
-              children: [new TextRun({ text: cleanText, size, bold: true, font: 'Times New Roman', color: '082f49' })],
+              children: [
+                new TextRun({
+                  text: cleanText,
+                  size,
+                  bold: true,
+                  font: 'Times New Roman',
+                  color: '082f49',
+                }),
+              ],
               alignment: AlignmentType.LEFT,
               spacing: { before: 200, after: 100 },
             })
@@ -643,11 +735,21 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         };
 
         const addListItem = (text: string) => {
-          const cleanText = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/_/g, '').trim();
+          const cleanText = text
+            .replace(/\*\*/g, '')
+            .replace(/\*/g, '')
+            .replace(/_/g, '')
+            .trim();
           if (!cleanText) return;
           children.push(
             new Paragraph({
-              children: [new TextRun({ text: `• ${cleanText}`, size: 22, font: 'Times New Roman' })],
+              children: [
+                new TextRun({
+                  text: `• ${cleanText}`,
+                  size: 22,
+                  font: 'Times New Roman',
+                }),
+              ],
               alignment: AlignmentType.LEFT,
               spacing: { before: 50, after: 50 },
               indent: { firstLine: 360, hanging: 360 },
@@ -658,14 +760,20 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         const addHR = () => {
           children.push(
             new Paragraph({
-              children: [new TextRun({ text: '──────────────────────────────────────────────────', size: 16, color: 'cccccc', font: 'Times New Roman' })],
+              children: [
+                new TextRun({
+                  text: '──────────────────────────────────────────────────',
+                  size: 16,
+                  color: 'cccccc',
+                  font: 'Times New Roman',
+                }),
+              ],
               alignment: AlignmentType.CENTER,
               spacing: { before: 150, after: 150 },
             })
           );
         };
 
-        // ----- TABLE RENDERER -----
         const addTable = (rows: string[][]) => {
           if (!rows || rows.length === 0) return;
 
@@ -676,35 +784,63 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
             return new TableRow({
               tableHeader: isHeader,
-              children: row.map((cell) => 
-                new TableCell({
-                  width: { size: Math.floor(100 / numCols), type: WidthType.PERCENTAGE },
-                  shading: isHeader 
-                    ? { type: ShadingType.CLEAR, color: 'auto', fill: '1a365d' }
-                    : rowIndex % 2 === 0
-                      ? { type: ShadingType.CLEAR, color: 'auto', fill: 'f8fafc' }
+              children: row.map(
+                (cell) =>
+                  new TableCell({
+                    width: {
+                      size: Math.floor(100 / numCols),
+                      type: WidthType.PERCENTAGE,
+                    },
+                    shading: isHeader
+                      ? {
+                          type: ShadingType.CLEAR,
+                          color: 'auto',
+                          fill: '1a365d',
+                        }
+                      : rowIndex % 2 === 0
+                      ? {
+                          type: ShadingType.CLEAR,
+                          color: 'auto',
+                          fill: 'f8fafc',
+                        }
                       : undefined,
-                  children: [
-                    new Paragraph({
-                      children: [
-                        new TextRun({
-                          text: cell || '',
-                          size: 20,
-                          bold: isHeader,
-                          color: isHeader ? 'ffffff' : '000000',
-                          font: 'Times New Roman',
-                        }),
-                      ],
-                      spacing: { before: 50, after: 50 },
-                    }),
-                  ],
-                  borders: {
-                    top: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                    bottom: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                    left: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                    right: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                  },
-                })
+                    children: [
+                      new Paragraph({
+                        children: [
+                          new TextRun({
+                            text: cell || '',
+                            size: 20,
+                            bold: isHeader,
+                            color: isHeader ? 'ffffff' : '000000',
+                            font: 'Times New Roman',
+                          }),
+                        ],
+                        spacing: { before: 50, after: 50 },
+                      }),
+                    ],
+                    borders: {
+                      top: {
+                        style: BorderStyle.SINGLE,
+                        size: 4,
+                        color: 'd0d0d0',
+                      },
+                      bottom: {
+                        style: BorderStyle.SINGLE,
+                        size: 4,
+                        color: 'd0d0d0',
+                      },
+                      left: {
+                        style: BorderStyle.SINGLE,
+                        size: 4,
+                        color: 'd0d0d0',
+                      },
+                      right: {
+                        style: BorderStyle.SINGLE,
+                        size: 4,
+                        color: 'd0d0d0',
+                      },
+                    },
+                  })
               ),
             });
           });
@@ -714,12 +850,36 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
               rows: tableRows,
               width: { size: 100, type: WidthType.PERCENTAGE },
               borders: {
-                top: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                bottom: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                left: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                right: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
-                insideVertical: { style: BorderStyle.SINGLE, size: 4, color: 'd0d0d0' },
+                top: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
+                bottom: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
+                left: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
+                right: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
+                insideHorizontal: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
+                insideVertical: {
+                  style: BorderStyle.SINGLE,
+                  size: 4,
+                  color: 'd0d0d0',
+                },
               },
             })
           );
@@ -732,11 +892,22 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           );
         };
 
-        // ----- BUILD DOCX -----
-        const cleanTitle = note.title.replace(/\*\*/g, '').replace(/\*/g, '').replace(/_/g, '').trim();
+        const cleanTitle = note.title
+          .replace(/\*\*/g, '')
+          .replace(/\*/g, '')
+          .replace(/_/g, '')
+          .trim();
         children.push(
           new Paragraph({
-            children: [new TextRun({ text: cleanTitle, size: 32, bold: true, font: 'Times New Roman', color: '082f49' })],
+            children: [
+              new TextRun({
+                text: cleanTitle,
+                size: 32,
+                bold: true,
+                font: 'Times New Roman',
+                color: '082f49',
+              }),
+            ],
             alignment: AlignmentType.CENTER,
             spacing: { before: 200, after: 150 },
           })
@@ -744,7 +915,16 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
         children.push(
           new Paragraph({
-            children: [new TextRun({ text: `Topic: ${note.topic || 'General'}  |  Duration: ${note.duration_minutes || 45} minutes`, size: 18, color: '666666', font: 'Times New Roman' })],
+            children: [
+              new TextRun({
+                text: `Topic: ${note.topic || 'General'}  |  Duration: ${
+                  note.duration_minutes || 45
+                } minutes`,
+                size: 18,
+                color: '666666',
+                font: 'Times New Roman',
+              }),
+            ],
             alignment: AlignmentType.CENTER,
             spacing: { after: 150 },
           })
@@ -753,7 +933,7 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         addHR();
 
         const parsedContent = parseContentForPDF(note.content);
-        
+
         for (const item of parsedContent) {
           if (item.type === 'heading') {
             addHeading(item.text, item.level || 1);
@@ -774,37 +954,48 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         addHR();
         children.push(
           new Paragraph({
-            children: [new TextRun({ text: `Generated by JustCBT • ${new Date().toLocaleDateString()}`, size: 16, color: '999999', font: 'Times New Roman' })],
+            children: [
+              new TextRun({
+                text: `Generated by JustCBT • ${new Date().toLocaleDateString()}`,
+                size: 16,
+                color: '999999',
+                font: 'Times New Roman',
+              }),
+            ],
             alignment: AlignmentType.CENTER,
             spacing: { before: 100, after: 100 },
           })
         );
 
         const doc = new Document({
-          sections: [{
-            properties: {
-              page: {
-                margin: {
-                  top: convertInchesToTwip(1),
-                  bottom: convertInchesToTwip(1),
-                  left: convertInchesToTwip(1.25),
-                  right: convertInchesToTwip(1.25),
+          sections: [
+            {
+              properties: {
+                page: {
+                  margin: {
+                    top: convertInchesToTwip(1),
+                    bottom: convertInchesToTwip(1),
+                    left: convertInchesToTwip(1.25),
+                    right: convertInchesToTwip(1.25),
+                  },
                 },
               },
+              children: children,
             },
-            children: children,
-          }],
+          ],
         });
 
         const blob = await Packer.toBlob(doc);
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `${note.title.replace(/[^a-zA-Z0-9]/g, '_') || 'lesson-note'}.docx`;
+        link.download = `${
+          note.title.replace(/[^a-zA-Z0-9]/g, '_') || 'lesson-note'
+        }.docx`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(link.href);
-        
+
         showMessage('success', '✅ DOCX exported successfully!');
       } catch (error: any) {
         console.error('DOCX export error:', error);
@@ -814,6 +1005,9 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
       }
     };
 
+    // ============================================
+    // SAVE NOTE — wrapped with withTimeout
+    // ============================================
     const handleSaveNote = async () => {
       if (!formData.title || !formData.content) {
         showMessage('error', 'Title and content are required');
@@ -830,9 +1024,11 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
           ai_generated: false,
           is_published: false,
         };
-        const { error } = await supabase
-          .from('lesson_notes')
-          .insert(insertData);
+        const { error } = await withTimeout(
+          supabase.from('lesson_notes').insert(insertData),
+          15000,
+          'Save lesson note'
+        );
         if (error) throw error;
         showMessage('success', `${typeLabel} saved successfully!`);
         setShowCreateModal(false);
@@ -846,16 +1042,24 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
     return (
       <div className="lesson-note-manager">
         {/* Credit Badge */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
-          <span style={{
-            padding: '8px 16px',
-            background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
-            color: '#92400e',
-            borderRadius: '999px',
-            fontWeight: 800,
-            fontSize: '0.9rem',
-            boxShadow: '0 4px 10px rgba(245, 158, 11, 0.15)'
-          }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: '12px',
+          }}
+        >
+          <span
+            style={{
+              padding: '8px 16px',
+              background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+              color: '#92400e',
+              borderRadius: '999px',
+              fontWeight: 800,
+              fontSize: '0.9rem',
+              boxShadow: '0 4px 10px rgba(245, 158, 11, 0.15)',
+            }}
+          >
             🪙 {loadingBalance ? '...' : creditBalance.toFixed(2)} AI Credits
           </span>
         </div>
@@ -863,8 +1067,13 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         <div className="ln-header">
           <h2>{title}</h2>
           <div className="ln-actions">
-            <span className="ln-count">{notes.length} {typeLabel}s</span>
-            <button className="btn-primary" onClick={() => setShowCreateModal(true)}>
+            <span className="ln-count">
+              {notes.length} {typeLabel}s
+            </span>
+            <button
+              className="btn-primary"
+              onClick={() => setShowCreateModal(true)}
+            >
               {typeLabel}
             </button>
           </div>
@@ -873,16 +1082,26 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
         {message && (
           <div className={`alert alert-${message.type}`}>
             {message.text}
-            <button className="alert-close" onClick={() => setMessage(null)}>✕</button>
+            <button
+              className="alert-close"
+              onClick={() => setMessage(null)}
+            >
+              ✕
+            </button>
           </div>
         )}
 
         {loading ? (
-          <div className="loading-spinner"><div className="spinner"></div></div>
+          <div className="loading-spinner">
+            <div className="spinner"></div>
+          </div>
         ) : notes.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">{icon}</div>
-            <p>No {typeLabel}s yet. Generate one using the AI tool or create manually!</p>
+            <p>
+              No {typeLabel}s yet. Generate one using the AI tool or create
+              manually!
+            </p>
           </div>
         ) : (
           <div className="notes-grid">
@@ -890,27 +1109,58 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
               <div key={note.id} className="note-card">
                 <div className="note-header">
                   <h3>{note.title}</h3>
-                  <span className={`note-status ${note.is_published ? 'published' : 'draft'}`}>
+                  <span
+                    className={`note-status ${
+                      note.is_published ? 'published' : 'draft'
+                    }`}
+                  >
                     {note.is_published ? '✅ Published' : '📝 Draft'}
                   </span>
                 </div>
-                <p className="note-topic"><strong>Topic:</strong> {note.topic || 'General'}</p>
+                <p className="note-topic">
+                  <strong>Topic:</strong> {note.topic || 'General'}
+                </p>
                 {note.duration_minutes && (
-                  <p className="note-duration"><strong>Duration:</strong> {note.duration_minutes} min</p>
+                  <p className="note-duration">
+                    <strong>Duration:</strong> {note.duration_minutes} min
+                  </p>
                 )}
-                {note.ai_generated && <span className="badge badge-info">🤖 AI Generated</span>}
+                {note.ai_generated && (
+                  <span className="badge badge-info">🤖 AI Generated</span>
+                )}
                 <div className="note-actions">
-                  <button className="btn-sm btn-primary" onClick={() => handleViewNote(note)}>👁️ View</button>
-                  <button className="btn-sm btn-secondary" onClick={() => handleTogglePublish(note)}>
+                  <button
+                    className="btn-sm btn-primary"
+                    onClick={() => handleViewNote(note)}
+                  >
+                    👁️ View
+                  </button>
+                  <button
+                    className="btn-sm btn-secondary"
+                    onClick={() => handleTogglePublish(note)}
+                  >
                     {note.is_published ? '📥 Unpublish' : '📤 Publish'}
                   </button>
-                  <button className="btn-sm btn-secondary" onClick={() => handleExportPDF(note)} disabled={exporting}>
+                  <button
+                    className="btn-sm btn-secondary"
+                    onClick={() => handleExportPDF(note)}
+                    disabled={exporting}
+                  >
                     📄 PDF
                   </button>
-                  <button className="btn-sm btn-secondary" onClick={() => handleExportDOCX(note)} disabled={exporting}>
+                  <button
+                    className="btn-sm btn-secondary"
+                    onClick={() => handleExportDOCX(note)}
+                    disabled={exporting}
+                  >
                     📝 DOCX
                   </button>
-                  <button className="btn-sm btn-danger" onClick={() => handleDeleteNote(note.id)}>🗑️</button>
+                  <button
+                    className="btn-sm btn-danger"
+                    onClick={() => handleDeleteNote(note.id)}
+                  >
+                    🗑️
+                  </button>
                 </div>
               </div>
             ))}
@@ -919,37 +1169,74 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
         {/* View Modal */}
         {showViewModal && selectedNote && (
-          <div className="modal-overlay" onClick={() => setShowViewModal(false)}>
-            <div className="modal-content view-modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-overlay"
+            onClick={() => setShowViewModal(false)}
+          >
+            <div
+              className="modal-content view-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="modal-header">
                 <h3>{selectedNote.title}</h3>
-                <button className="modal-close" onClick={() => setShowViewModal(false)}>✕</button>
+                <button
+                  className="modal-close"
+                  onClick={() => setShowViewModal(false)}
+                >
+                  ✕
+                </button>
               </div>
               <div className="modal-body">
                 <div className="view-meta">
-                  <span><strong>Topic:</strong> {selectedNote.topic || 'General'}</span>
+                  <span>
+                    <strong>Topic:</strong> {selectedNote.topic || 'General'}
+                  </span>
                   {selectedNote.duration_minutes && (
-                    <span><strong>Duration:</strong> {selectedNote.duration_minutes} min</span>
+                    <span>
+                      <strong>Duration:</strong>{' '}
+                      {selectedNote.duration_minutes} min
+                    </span>
                   )}
-                  <span><strong>Status:</strong> {selectedNote.is_published ? 'Published' : 'Draft'}</span>
-                  {selectedNote.ai_generated && <span className="badge badge-info">🤖 AI Generated</span>}
+                  <span>
+                    <strong>Status:</strong>{' '}
+                    {selectedNote.is_published ? 'Published' : 'Draft'}
+                  </span>
+                  {selectedNote.ai_generated && (
+                    <span className="badge badge-info">🤖 AI Generated</span>
+                  )}
                 </div>
                 <div className="view-content" ref={contentRef}>
                   <MarkdownRenderer content={selectedNote.content} />
                 </div>
               </div>
               <div className="modal-footer">
-                <button className="btn-secondary" onClick={() => setShowViewModal(false)}>Close</button>
-                <button className="btn-primary" onClick={() => {
-                  navigator.clipboard.writeText(selectedNote!.content);
-                  showMessage('success', 'Copied to clipboard!');
-                }}>
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowViewModal(false)}
+                >
+                  Close
+                </button>
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    navigator.clipboard.writeText(selectedNote!.content);
+                    showMessage('success', 'Copied to clipboard!');
+                  }}
+                >
                   📋 Copy
                 </button>
-                <button className="btn-primary" onClick={() => handleExportPDF(selectedNote!)} disabled={exporting}>
+                <button
+                  className="btn-primary"
+                  onClick={() => handleExportPDF(selectedNote!)}
+                  disabled={exporting}
+                >
                   📄 PDF
                 </button>
-                <button className="btn-primary" onClick={() => handleExportDOCX(selectedNote!)} disabled={exporting}>
+                <button
+                  className="btn-primary"
+                  onClick={() => handleExportDOCX(selectedNote!)}
+                  disabled={exporting}
+                >
                   📝 DOCX
                 </button>
               </div>
@@ -959,11 +1246,22 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
 
         {/* Create Modal */}
         {showCreateModal && (
-          <div className="modal-overlay" onClick={() => setShowCreateModal(false)}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-overlay"
+            onClick={() => setShowCreateModal(false)}
+          >
+            <div
+              className="modal-content"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="modal-header">
                 <h3>📝 Create New {typeLabel}</h3>
-                <button className="modal-close" onClick={() => setShowCreateModal(false)}>✕</button>
+                <button
+                  className="modal-close"
+                  onClick={() => setShowCreateModal(false)}
+                >
+                  ✕
+                </button>
               </div>
               <div className="modal-body">
                 <div className="form-group">
@@ -971,7 +1269,9 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
                   <input
                     type="text"
                     value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, title: e.target.value })
+                    }
                     placeholder={`e.g., Introduction to Algebra (${typeLabel})`}
                   />
                 </div>
@@ -980,7 +1280,9 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
                   <input
                     type="text"
                     value={formData.topic}
-                    onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, topic: e.target.value })
+                    }
                     placeholder="e.g., Solving Linear Equations"
                   />
                 </div>
@@ -989,7 +1291,12 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
                   <input
                     type="number"
                     value={formData.duration}
-                    onChange={(e) => setFormData({ ...formData, duration: parseInt(e.target.value) || 45 })}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        duration: parseInt(e.target.value) || 45,
+                      })
+                    }
                     min="15"
                     max="120"
                   />
@@ -998,15 +1305,24 @@ export const LessonNoteManager = forwardRef<LessonNoteManagerRef, LessonNoteMana
                   <label>Content *</label>
                   <textarea
                     value={formData.content}
-                    onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, content: e.target.value })
+                    }
                     rows={10}
                     placeholder={`Write your ${typeLabel} content here...`}
                   />
                 </div>
               </div>
               <div className="modal-footer">
-                <button className="btn-secondary" onClick={() => setShowCreateModal(false)}>Cancel</button>
-                <button className="btn-primary" onClick={handleSaveNote}>Save {typeLabel}</button>
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowCreateModal(false)}
+                >
+                  Cancel
+                </button>
+                <button className="btn-primary" onClick={handleSaveNote}>
+                  Save {typeLabel}
+                </button>
               </div>
             </div>
           </div>

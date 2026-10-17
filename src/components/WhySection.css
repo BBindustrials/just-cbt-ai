@@ -1,0 +1,421 @@
+/* =========================================
+   WHY SECTION (Pain Points) - Dark Blue Theme
+========================================= */
+.why-section {
+  position: relative;
+  background-color: var(--blue-950); 
+  padding: 160px 0 180px; 
+  overflow: hidden; 
+}
+
+/* =========================================
+   TOP SVG WAVE (Uniform Concave Arc)
+========================================= */
+.why-top-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 150px; 
+  z-index: 5; 
+  pointer-events: none;
+}
+
+.why-top-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* =========================================
+   BOTTOM SVG WAVE (Large Uniform Convex Arc)
+========================================= */
+.why-bottom-svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 120px; 
+  z-index: 5; 
+  pointer-events: none;
+}
+
+.why-bottom-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* =========================================
+   BACKGROUND SHAPES
+========================================= */
+.why-bg-shapes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1; 
+  pointer-events: none; 
+}
+
+.shape {
+  position: absolute;
+}
+
+/* Dot Grids */
+.shape-dots {
+  opacity: 0.5;
+}
+
+.shape-dots-left {
+  top: 15%; 
+  left: 2%;
+}
+
+.shape-dots-right {
+  bottom: 10%; 
+  right: 2%;
+}
+
+/* Rectangular Blue SVGs */
+.shape-rect {
+  border-radius: 12px;
+  z-index: 1;
+}
+
+.shape-rect-1 {
+  width: 200px;
+  height: 200px;
+  top: 20%;
+  right: 8%;
+  background-color: var(--blue-800); 
+  transform: rotate(15deg);
+  opacity: 0.2; 
+}
+
+.shape-rect-2 {
+  width: 120px;
+  height: 120px;
+  bottom: 25%;
+  left: 5%;
+  background-color: var(--blue-800); 
+  transform: rotate(-25deg);
+  opacity: 0.15;
+}
+
+.shape-rect-3 {
+  width: 300px;
+  height: 80px;
+  top: 45%;
+  right: -80px;
+  background-color: var(--blue-800); 
+  transform: rotate(45deg);
+  opacity: 0.1; 
+}
+
+.shape-rect-4 {
+  width: 150px;
+  height: 150px;
+  bottom: 5%;
+  left: 25%;
+  background-color: var(--blue-800); 
+  transform: rotate(45deg);
+  opacity: 0.15; 
+}
+
+.shape-rect-5 {
+  width: 100px;
+  height: 100px;
+  top: 30%;
+  left: 15%;
+  background-color: var(--blue-700); 
+  transform: rotate(35deg);
+  opacity: 0.2;
+}
+
+.shape-rect-6 {
+  width: 180px;
+  height: 180px;
+  bottom: 15%;
+  right: 15%;
+  background-color: var(--blue-800); 
+  transform: rotate(-15deg);
+  opacity: 0.1;
+}
+
+/* Ensure content sits above the shapes */
+.relative-z {
+  position: relative;
+  z-index: 10;
+}
+
+/* =========================================
+   HEADER STYLES
+========================================= */
+.text-center {
+  text-align: center;
+}
+
+.why-section .section-header {
+  max-width: 800px;
+  margin: 0 auto 80px auto; 
+}
+
+.why-section h2 {
+  font-size: 3.2rem;
+  font-weight: 800;
+  color: #ffffff; 
+  margin-bottom: 20px;
+  letter-spacing: -0.5px;
+}
+
+/* UPDATED: Forced pure white text for the subtitle */
+.why-section .subtitle {
+  font-size: 1.15rem;
+  color: #ffffff !important; /* Forces real white */
+  line-height: 1.7;
+  font-weight: 500; /* Added weight for better readability on dark blue */
+}
+
+.why-section .subtitle strong {
+  color: #ffffff; 
+  font-weight: 700;
+}
+
+/* =========================================
+   PAIN POINT GRID
+========================================= */
+.pain-points-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr); 
+  gap: 24px;
+}
+
+/* Card Styling - Glassmorphism */
+.pain-card {
+  background: rgba(255, 255, 255, 0.04); 
+  backdrop-filter: blur(12px); 
+  border: 1px solid rgba(255, 255, 255, 0.1); 
+  border-radius: 20px; 
+  padding: 32px;
+  transition: all 0.4s ease;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.pain-card:hover {
+  background: rgba(255, 255, 255, 0.08); 
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-5px);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); 
+}
+
+/* Huge Number Watermark */
+.pain-card-number {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  font-size: 8rem;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.03); 
+  line-height: 1;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.pain-card-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Icon Styling */
+.pain-icon-wrapper {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 24px;
+}
+
+.pain-icon-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #ffffff; 
+  border-radius: 14px;
+  transform: rotate(-5deg);
+  transition: transform 0.3s ease;
+}
+
+.pain-icon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--blue-950); 
+  z-index: 2;
+}
+
+.pain-card:hover .pain-icon-bg {
+  transform: rotate(0deg) scale(1.05);
+}
+
+/* Typography */
+.pain-card h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #ffffff; 
+  margin-bottom: 12px;
+  line-height: 1.3;
+}
+
+.pain-card p {
+  font-size: 0.95rem;
+  color: var(--blue-100); 
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+@media (max-width: 1024px) {
+  .pain-points-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .why-section h2 {
+    font-size: 2.5rem;
+  }
+  
+  .why-top-svg {
+    height: 100px;
+  }
+  
+  .why-bottom-svg {
+    height: 80px;
+  }
+}
+
+@media (max-width: 768px) {
+  .pain-points-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .why-section {
+    padding: 120px 0 100px;
+  }
+
+  .why-section h2 {
+    font-size: 2rem;
+  }
+
+  .pain-card {
+    padding: 24px;
+  }
+  
+  .pain-card-number {
+    font-size: 6rem;
+  }
+  
+  .shape-dots {
+    opacity: 0.2; 
+  }
+  
+  .shape-rect-3, .shape-rect-4, .shape-rect-5, .shape-rect-6 {
+    display: none; 
+  }
+  
+  .why-top-svg {
+    height: 70px;
+  }
+  
+  .why-bottom-svg {
+    height: 60px;
+  }
+}
+/* =========================================
+   NEW ANIMATIONS (Cards slide up & fade in)
+========================================= */
+
+/* Base state for cards (Hidden and pushed down) */
+.pain-card {
+  opacity: 0;
+  transform: translateY(50px);
+  /* 2.0s transition as requested */
+  transition: opacity 2.0s ease-out, transform 2.0s ease-out, background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+/* When visible, animate to original position */
+.pain-card.animate-card-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+@media (max-width: 1024px) {
+  .pain-points-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .why-section h2 {
+    font-size: 2.5rem;
+  }
+  
+  .why-top-svg {
+    height: 100px;
+  }
+  
+  .why-bottom-svg {
+    height: 80px;
+  }
+}
+
+@media (max-width: 768px) {
+  .pain-points-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .why-section {
+    padding: 120px 0 100px;
+  }
+
+  .why-section h2 {
+    font-size: 2rem;
+  }
+
+  .pain-card {
+    padding: 24px;
+  }
+  
+  .pain-card-number {
+    font-size: 6rem;
+  }
+  
+  .shape-dots {
+    opacity: 0.2; 
+  }
+  
+  .shape-rect-3, .shape-rect-4, .shape-rect-5, .shape-rect-6 {
+    display: none; 
+  }
+  
+  .why-top-svg {
+    height: 70px;
+  }
+  
+  .why-bottom-svg {
+    height: 60px;
+  }
+}

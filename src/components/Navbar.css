@@ -1,0 +1,212 @@
+/* =========================================
+   NAVBAR BASE STYLES
+========================================= */
+.navbar {
+  position: fixed; /* Fixed to top */
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 1000;
+  padding: 20px 0;
+  transition: all 0.4s ease;
+  background-color: transparent; /* Starts transparent */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* When user scrolls down */
+.navbar.scrolled {
+  background-color: #ffffff;
+  padding: 12px 0;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid #dbeafe; /* --blue-100 */
+}
+
+.nav-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* =========================================
+   LOGO STYLES
+========================================= */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.logo span {
+  font-size: 1.5rem;
+  font-weight: 800;
+  transition: color 0.4s ease;
+}
+
+/* WHEN NOT SCROLLED (Over Dark Blue Hero) */
+.logo-light {
+  color: #ffffff !important; /* Pure White */
+}
+
+/* WHEN SCROLLED (Navbar is White) */
+.logo-dark {
+  color: #172554 !important; /* Deep Blue */
+}
+
+/* =========================================
+   NAV LINKS
+========================================= */
+.nav-links {
+  display: flex;
+  gap: 32px;
+}
+
+.nav-links a {
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 1rem;
+  transition: color 0.3s ease;
+}
+
+/* Links when navbar is transparent */
+.links-light a {
+  color: #ffffff;
+}
+.links-light a:hover {
+  color: #dbeafe; /* Soft blue on hover */
+}
+
+/* Links when navbar is scrolled/white */
+.links-dark a {
+  color: #1e293b; /* Dark Slate */
+}
+.links-dark a:hover {
+  color: #1e3a8a; /* Deep Blue on hover */
+}
+
+/* =========================================
+   NAV BUTTONS
+========================================= */
+.nav-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+/* Outline Button Base */
+.btn-outline-small {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-decoration: none;
+  background: transparent;
+}
+
+/* Outline Button when navbar is transparent */
+.btn-outline-light {
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+.btn-outline-light:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #ffffff;
+}
+
+/* Outline Button when navbar is scrolled/white */
+.btn-outline-dark {
+  color: #172554;
+  border: 1px solid #bfdbfe; /* --blue-200 */
+}
+.btn-outline-dark:hover {
+  background: #eff6ff; /* --blue-50 */
+  border-color: #1e3a8a;
+}
+
+/* Primary CTA Button in Navbar */
+.nav-cta {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: none;
+}
+
+/* Button state when navbar is transparent */
+.navbar.transparent .nav-cta {
+  background-color: #ffffff;
+  color: #172554;
+}
+.navbar.transparent .nav-cta:hover {
+  background-color: #dbeafe;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
+}
+
+/* Button state when navbar is scrolled/white */
+.navbar.scrolled .nav-cta {
+  background-color: #1e3a8a; /* Deep Blue */
+  color: #ffffff;
+}
+.navbar.scrolled .nav-cta:hover {
+  background-color: #1e40af;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(30, 58, 138, 0.3);
+}
+
+/* Mobile Menu Toggle Button (Hidden on Desktop) */
+.nav-toggle {
+  display: none;
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN (MOBILE)
+========================================= */
+@media (max-width: 1024px) {
+  .navbar {
+    padding: 16px 0;
+  }
+
+  .nav-toggle {
+    display: block;
+  }
+
+  /* Hide desktop buttons */
+  .nav-buttons {
+    display: none;
+  }
+
+  /* Mobile Menu Dropdown */
+  .nav-links {
+    display: none; /* Hidden by default */
+    flex-direction: column;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    background: #ffffff;
+    padding: 20px;
+    box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+    gap: 16px;
+    z-index: 1001;
+  }
+
+  .nav-links.open {
+    display: flex;
+  }
+
+  /* Force dark text in mobile dropdown regardless of scroll state */
+  .nav-links.open a {
+    color: #1e293b;
+  }
+  .nav-links.open a:hover {
+    color: #1e3a8a;
+  }
+}

@@ -1,0 +1,496 @@
+/* =========================================
+   PILOT SECTION (Dark Blue Theme)
+========================================= */
+.pilot-section {
+  background-color: var(--blue-950);
+  padding: 180px 0 120px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* =========================================
+   TOP CONVEX WAVE
+========================================= */
+.pilot-top-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 120px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.pilot-top-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* =========================================
+   BACKGROUND DECORATIONS
+========================================= */
+.pilot-bg-decorations {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Glowing Blobs */
+.pilot-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(100px);
+}
+
+.pilot-glow-1 {
+  width: 500px;
+  height: 500px;
+  top: -100px;
+  left: -100px;
+  background-color: rgba(30, 64, 175, 0.4); 
+}
+
+.pilot-glow-2 {
+  width: 400px;
+  height: 400px;
+  bottom: -100px;
+  right: 10%;
+  background-color: rgba(250, 204, 21, 0.1); 
+}
+
+/* Rings */
+.pilot-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 10px solid rgba(255, 255, 255, 0.03);
+}
+
+.pilot-ring-1 {
+  width: 400px;
+  height: 400px;
+  top: 25%;
+  right: -100px;
+}
+
+.pilot-ring-2 {
+  width: 200px;
+  height: 200px;
+  bottom: 10%;
+  left: 10%;
+  border-width: 6px;
+}
+
+/* Squares */
+.pilot-square {
+  position: absolute;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.pilot-square-1 {
+  width: 150px;
+  height: 150px;
+  top: 20%;
+  left: 45%;
+  transform: rotate(25deg);
+}
+
+.pilot-square-2 {
+  width: 80px;
+  height: 80px;
+  bottom: 20%;
+  left: 40%;
+  transform: rotate(-15deg);
+  background-color: rgba(30, 58, 138, 0.5);
+}
+
+.pilot-square-3 {
+  width: 120px;
+  height: 120px;
+  top: 45%;
+  right: 5%;
+  transform: rotate(45deg);
+}
+
+/* Dot Grid */
+.pilot-dots {
+  position: absolute;
+  top: 25%;
+  left: 5%;
+  opacity: 0.5;
+}
+
+.relative-z {
+  position: relative;
+  z-index: 10;
+}
+
+/* =========================================
+   LAYOUT CONTAINER
+========================================= */
+.pilot-content-wrapper {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 80px;
+  align-items: center;
+}
+
+/* =========================================
+   LEFT SIDE: TEXT CONTENT
+========================================= */
+.pilot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background-color: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  color: var(--gold-highlight);
+  padding: 8px 16px;
+  border-radius: 50px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 24px;
+}
+
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  background-color: var(--gold-highlight);
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(250, 204, 21, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+}
+
+.pilot-text-content h2 {
+  font-size: 3.5rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.1;
+  margin-bottom: 24px;
+  letter-spacing: -1px;
+}
+
+.pilot-subtitle {
+  font-size: 1.15rem;
+  color: var(--blue-100);
+  line-height: 1.7;
+  margin-bottom: 40px;
+}
+
+/* Benefits List */
+.pilot-benefits {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 48px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.pilot-benefits li {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.check-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--gold-highlight);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 0.9rem;
+  margin-top: 2px;
+}
+
+.pilot-benefits strong {
+  display: block;
+  color: #ffffff;
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.pilot-benefits span {
+  color: var(--blue-200);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* CTA Button */
+.pilot-cta-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.pilot-cta-btn {
+  background-color: var(--gold-highlight);
+  color: var(--blue-950);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 20px 40px;
+  border-radius: 12px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 10px 25px rgba(250, 204, 21, 0.2);
+}
+
+.pilot-cta-btn:hover {
+  background-color: #eab308;
+  transform: translateY(-3px);
+  box-shadow: 0 15px 35px rgba(250, 204, 21, 0.4);
+}
+
+.pilot-urgency {
+  color: var(--blue-200);
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+/* =========================================
+   RIGHT SIDE: VISUAL CARD
+========================================= */
+.pilot-visual {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.pilot-card-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120%;
+  height: 120%;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.15) 0%, transparent 60%);
+  z-index: 0;
+}
+
+.pilot-card {
+  position: relative;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 24px;
+  padding: 40px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.3);
+}
+
+.pilot-card-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.pilot-card-icon {
+  width: 48px;
+  height: 48px;
+  background-color: var(--blue-800);
+  color: var(--gold-highlight);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pilot-card h3 {
+  color: #ffffff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.pilot-card-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.pilot-stat {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+
+/* FIXED: Removed the semicolon before !important */
+.stat-number {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: #ffffff !important; 
+  line-height: 1;
+}
+
+.stat-number.highlight {
+  color: var(--gold-highlight) !important; 
+}
+
+.stat-label {
+  font-size: 0.75rem;
+  color: var(--blue-200);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 8px;
+}
+
+.pilot-divider {
+  width: 1px;
+  height: 40px;
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.pilot-progress-bar {
+  width: 100%;
+  height: 8px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.pilot-progress-fill {
+  height: 100%;
+  background-color: var(--gold-highlight);
+  border-radius: 4px;
+}
+
+.pilot-card-footer {
+  color: var(--blue-200);
+  font-size: 0.85rem;
+  text-align: center;
+  margin: 0;
+}
+
+/* =========================================
+   SMOOTH ANIMATIONS (2.5s)
+========================================= */
+
+/* 1. LEFT TEXT (Slides from Left) */
+.pilot-text-content {
+  opacity: 0;
+  transform: translateX(-80px);
+  transition: opacity 2.5s cubic-bezier(0.25, 1, 0.5, 1),
+              transform 2.5s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.pilot-text-content.animate-pilot-left {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* 2. RIGHT CARD (Slides from Right) */
+.pilot-visual {
+  opacity: 0;
+  transform: translateX(80px);
+  transition: opacity 2.5s cubic-bezier(0.25, 1, 0.5, 1),
+              transform 2.5s cubic-bezier(0.25, 1, 0.5, 1);
+  transition-delay: 0.2s; 
+}
+
+.pilot-visual.animate-pilot-right {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+@media (max-width: 1024px) {
+  .pilot-content-wrapper {
+    grid-template-columns: 1fr;
+    gap: 60px;
+  }
+  
+  .pilot-text-content h2 {
+    font-size: 2.8rem;
+  }
+  
+  .pilot-visual {
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+  }
+  
+  .pilot-top-svg {
+    height: 80px;
+  }
+}
+
+@media (max-width: 768px) {
+  .pilot-section {
+    padding: 120px 0 80px;
+  }
+
+  .pilot-text-content h2 {
+    font-size: 2.2rem;
+  }
+  
+  .pilot-subtitle {
+    font-size: 1rem;
+  }
+  
+  .pilot-cta-wrapper {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .pilot-cta-btn {
+    width: 100%;
+    font-size: 1rem;
+    padding: 16px 24px;
+  }
+  
+  .pilot-card {
+    padding: 24px;
+  }
+  
+  .stat-number {
+    font-size: 2rem;
+  }
+  
+  .pilot-top-svg {
+    height: 60px;
+  }
+  
+  .pilot-square-1, .pilot-square-3, .pilot-dots, .pilot-ring-1 {
+    display: none;
+  }
+
+  /* Mobile: Slide Up instead of sideways */
+  .pilot-text-content,
+  .pilot-visual {
+    transform: translateY(50px);
+  }
+  
+  .pilot-text-content.animate-pilot-left,
+  .pilot-visual.animate-pilot-right {
+    transform: translateY(0);
+  }
+}

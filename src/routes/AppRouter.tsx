@@ -1,7 +1,9 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { supabase } from '../services/supabase/supabaseClient';
+
+// ============ IMPORT ALL PAGES ============
 import LandingPage from '../pages/public/LandingPage';
 import LoginPage from '../pages/public/LoginPage';
 import ForgotPasswordPage from '../pages/public/ForgotPasswordPage';
@@ -21,7 +23,7 @@ import { ResultEntry } from '../pages/teacher/ResultEntry';
 import { ResultReview } from '../pages/teacher/ResultReview';
 import { ParentLogin } from '../pages/parent/ParentLogin';
 import { ParentDashboard } from '../pages/parent/ParentDashboard';
-import { CompileResults } from '../pages/institution-admin/CompileResults'; // NEW - Combined compile + review
+import { CompileResults } from '../pages/institution-admin/CompileResults';
 import { CreateInstitutionFormPage } from '../pages/platform-admin/forms/CreateInstitutionFormPage';
 import { InstitutionFormPage } from '../pages/institution-admin/forms/InstitutionFormPage';
 import { QuestionBankFormPage } from '../pages/teacher/QuestionBankFormPage';
@@ -31,95 +33,63 @@ import Compliance from '../pages/public/Compliance';
 import BookDemo from '../pages/public/BookDemo';
 import DemoSuccess from '../pages/public/DemoSuccess';
 
-// Placeholder components for future phases
+// Placeholder for future phase
 const LecturerDashboard = () => <div>Lecturer Dashboard</div>;
 
-// Protected Route wrapper with role-based access
+// ============================================
+// REUSABLE LOADING SPINNER
+// ============================================
+const LoadingSpinner = () => (
+  <div style={{ 
+    display: 'flex', 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    minHeight: '100vh',
+    background: '#f8fcff'
+  }}>
+    <div style={{ 
+      width: '40px', 
+      height: '40px', 
+      border: '4px solid #e5e7eb',
+      borderTop: '4px solid #0284c7',
+      borderRadius: '50%',
+      animation: 'spin 0.8s linear infinite'
+    }}></div>
+    <style>{`
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+    `}</style>
+  </div>
+);
+
+// ============================================
+// PROTECTED ROUTE (Role-Based)
+// ============================================
 const ProtectedRoute: React.FC<{ 
   children: React.ReactNode;
   allowedRoles?: string[];
 }> = ({ children, allowedRoles }) => {
-  const { user, loading, userRole, authReady } = useAuth(); // ✅ Use authReady
+  const { user, loading, userRole, authReady } = useAuth();
 
-  // ⏳ Still loading the initial session
-  if (loading || !authReady) {
-    return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        minHeight: '100vh',
-        background: '#f8fcff'
-      }}>
-        <div style={{ 
-          width: '40px', 
-          height: '40px', 
-          border: '4px solid #e5e7eb',
-          borderTop: '4px solid #0284c7',
-          borderRadius: '50%',
-          animation: 'spin 0.8s linear infinite'
-        }}></div>
-        <style>{`
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
-  }
+  if (loading || !authReady) return <LoadingSpinner />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!allowedRoles || allowedRoles.length === 0) return <>{children}</>;
 
-  // ❌ No user → redirect to login
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // ✅ No role restrictions → allow
-  if (!allowedRoles || allowedRoles.length === 0) {
-    return <>{children}</>;
-  }
-
-  // ❌ Role mismatch → redirect
   const hasRequiredRole = userRole && allowedRoles.includes(userRole);
-  if (!hasRequiredRole) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!hasRequiredRole) return <Navigate to="/login" replace />;
 
-  // ✅ All good
   return <>{children}</>;
 };
 
-// Student Route Guard
+// ============================================
+// STUDENT ROUTE
+// ============================================
 const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading, userRole } = useAuth();
 
-  if (loading) {
-    return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        minHeight: '100vh',
-        background: '#f8fcff'
-      }}>
-        <div className="spinner"></div>
-        <style>{`
-          .spinner {
-            width: 40px;
-            height: 40px;
-            border: 4px solid #e5e7eb;
-            border-top: 4px solid #0284c7;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-          }
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner />;
 
   if (!user) {
     console.log('❌ No user, redirecting to student login');
@@ -137,83 +107,59 @@ const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 };
 
 // ============================================
-// PARENT ROUTE GUARD - Uses localStorage
+// PARENT ROUTE (Uses localStorage)
 // ============================================
 const ParentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const checkParentSession = () => {
-    try {
-      const stored = localStorage.getItem('parentSession');
-      if (!stored) return false;
-      
-      const session = JSON.parse(stored);
-      const loginTime = new Date(session.login_time);
-      const now = new Date();
-      const hoursDiff = (now.getTime() - loginTime.getTime()) / (1000 * 60 * 60);
-      
-      if (hoursDiff > 24) {
-        localStorage.removeItem('parentSession');
-        return false;
-      }
-      
-      return true;
-    } catch (e) {
-      localStorage.removeItem('parentSession');
-      return false;
-    }
-  };
-
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    const checkAuth = () => {
-      const hasSession = checkParentSession();
-      setIsAuthenticated(hasSession);
-      setIsLoading(false);
+    const checkParentSession = () => {
+      try {
+        const stored = localStorage.getItem('parentSession');
+        if (!stored) return false;
+        
+        const session = JSON.parse(stored);
+        const loginTime = new Date(session.login_time);
+        const now = new Date();
+        const hoursDiff = (now.getTime() - loginTime.getTime()) / (1000 * 60 * 60);
+        
+        if (hoursDiff > 24) {
+          localStorage.removeItem('parentSession');
+          return false;
+        }
+        return true;
+      } catch (e) {
+        localStorage.removeItem('parentSession');
+        return false;
+      }
     };
-    checkAuth();
+
+    setIsAuthenticated(checkParentSession());
+    setIsLoading(false);
   }, []);
 
-  if (isLoading) {
-    return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        minHeight: '100vh',
-        background: '#f8fcff'
-      }}>
-        <div className="spinner"></div>
-        <style>{`
-          .spinner {
-            width: 40px;
-            height: 40px;
-            border: 4px solid #e5e7eb;
-            border-top: 4px solid #0284c7;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-          }
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
-  }
+  if (isLoading) return <LoadingSpinner />;
+  if (!isAuthenticated) return <Navigate to="/parent/login" replace />;
 
-  if (!isAuthenticated) {
-    console.log('❌ No parent session, redirecting to parent login');
-    return <Navigate to="/parent/login" replace />;
-  }
-
-  console.log('✅ Parent authenticated, allowing access');
   return <>{children}</>;
 };
 
+// ============================================
+// MAIN APP ROUTER
+// ============================================
 export const AppRouter = () => {
+  // 🔥 MAGIC: Detect if running as a Native App (Capacitor/Tauri)
+  // If yes, use HashRouter. If no (Web), use BrowserRouter.
+  const isNativeApp = 
+    window.location.protocol === 'capacitor:' || 
+    window.location.protocol === 'tauri:' ||
+    window.navigator.userAgent.includes('JustCBTApp'); // Custom user agent if needed
+
+  const Router = isNativeApp ? HashRouter : BrowserRouter;
+
   return (
-    <BrowserRouter>
+    <Router>
       <AuthProvider>
         <Routes>
           {/* ============ PUBLIC ROUTES ============ */}
@@ -231,157 +177,66 @@ export const AppRouter = () => {
           {/* ============ PARENT ROUTES ============ */}
           <Route path="/parent/login" element={<ParentLogin />} />
           <Route path="/parent/dashboard" element={
-            <ParentRoute>
-              <ParentDashboard />
-            </ParentRoute>
+            <ParentRoute><ParentDashboard /></ParentRoute>
           } />
 
           {/* ============ STUDENT ROUTES ============ */}
           <Route path="/student/login" element={<StudentLogin />} />
-          <Route path="/exam/dashboard" element={
-            <StudentRoute>
-              <StudentDashboard />
-            </StudentRoute>
-          } />
-          <Route path="/exam/take/:examId" element={
-            <StudentRoute>
-              <StudentExamPortal />
-            </StudentRoute>
-          } />
-          <Route path="/exam/theory/:examId" element={
-            <StudentRoute>
-              <StudentTheoryExamPortal />
-            </StudentRoute>
-          } />
-          <Route path="/exam/results/:examId" element={
-            <StudentRoute>
-              <StudentResultsView />
-            </StudentRoute>
-          } />
+          <Route path="/exam/dashboard" element={<StudentRoute><StudentDashboard /></StudentRoute>} />
+          <Route path="/exam/take/:examId" element={<StudentRoute><StudentExamPortal /></StudentRoute>} />
+          <Route path="/exam/theory/:examId" element={<StudentRoute><StudentTheoryExamPortal /></StudentRoute>} />
+          <Route path="/exam/results/:examId" element={<StudentRoute><StudentResultsView /></StudentRoute>} />
           
           {/* ============ PLATFORM ADMIN ROUTES ============ */}
           <Route path="/platform-admin" element={
-            <ProtectedRoute allowedRoles={['platform_admin']}>
-              <PlatformAdminDashboard />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['platform_admin']}><PlatformAdminDashboard /></ProtectedRoute>
           } />
           <Route path="/platform-admin/institutions/create" element={
-            <ProtectedRoute allowedRoles={['platform_admin']}>
-              <CreateInstitutionFormPage />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['platform_admin']}><CreateInstitutionFormPage /></ProtectedRoute>
           } />
           
           {/* ============ INSTITUTION ADMIN ROUTES ============ */}
-          {/* IMPORTANT: Specific routes must come BEFORE wildcard routes */}
           <Route path="/institution-admin/result-templates" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <ResultTemplateConfig />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['institution_admin']}><ResultTemplateConfig /></ProtectedRoute>
           } />
-          
-          {/* NEW: Compile Results - Combines compile + review */}
           <Route path="/institution-admin/compile-results" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <CompileResults />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['institution_admin']}><CompileResults /></ProtectedRoute>
           } />
           
-          {/* Institution Form Pages - Specific routes first */}
-          <Route path="/institution-admin/forms/student" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="student" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/class" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="class" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/department" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="department" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/level" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="level" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/course" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="course" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/subject" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="subject" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/teacher" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="teacher" />
-            </ProtectedRoute>
-          } />
-          <Route path="/institution-admin/forms/session" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionFormPage type="session" />
-            </ProtectedRoute>
-          } />
+          {/* Institution Forms */}
+          <Route path="/institution-admin/forms/student" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="student" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/class" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="class" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/department" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="department" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/level" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="level" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/course" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="course" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/subject" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="subject" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/teacher" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="teacher" /></ProtectedRoute>} />
+          <Route path="/institution-admin/forms/session" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="session" /></ProtectedRoute>} />
           
-          {/* Institution Admin Dashboard - WILDCARD MUST COME LAST */}
+          {/* Institution Admin Dashboard (Wildcard MUST be last) */}
           <Route path="/institution-admin/*" element={
-            <ProtectedRoute allowedRoles={['institution_admin']}>
-              <InstitutionAdminDashboard />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['institution_admin']}><InstitutionAdminDashboard /></ProtectedRoute>
           } />
           
           {/* ============ TEACHER ROUTES ============ */}
-          {/* Teacher Result Routes - MUST come before the wildcard route */}
-          <Route path="/teacher/result-entry" element={
-            <ProtectedRoute allowedRoles={['teacher']}>
-              <ResultEntry />
-            </ProtectedRoute>
-          } />
+          <Route path="/teacher/result-entry" element={<ProtectedRoute allowedRoles={['teacher']}><ResultEntry /></ProtectedRoute>} />
+          <Route path="/teacher/result-review" element={<ProtectedRoute allowedRoles={['teacher']}><ResultReview /></ProtectedRoute>} />
+          <Route path="/teacher/theory-review" element={<ProtectedRoute allowedRoles={['teacher']}><TeacherTheoryReview /></ProtectedRoute>} />
+          <Route path="/teacher/question-bank-form/:type?" element={<ProtectedRoute allowedRoles={['teacher']}><QuestionBankFormPage /></ProtectedRoute>} />
           
-          {/* View Scores - Uses ResultReview component but renamed in UI */}
-          <Route path="/teacher/result-review" element={
-            <ProtectedRoute allowedRoles={['teacher']}>
-              <ResultReview />
-            </ProtectedRoute>
-          } />
-          
-          <Route path="/teacher/theory-review" element={
-            <ProtectedRoute allowedRoles={['teacher']}>
-              <TeacherTheoryReview />
-            </ProtectedRoute>
-          } />
-          
-          {/* Question Bank Form Page - MUST come BEFORE the wildcard route */}
-          <Route path="/teacher/question-bank-form/:type?" element={
-            <ProtectedRoute allowedRoles={['teacher']}>
-              <QuestionBankFormPage />
-            </ProtectedRoute>
-          } />
-          
-          {/* Teacher Dashboard - WILDCARD MUST COME LAST */}
+          {/* Teacher Dashboard (Wildcard MUST be last) */}
           <Route path="/teacher/*" element={
-            <ProtectedRoute allowedRoles={['teacher']}>
-              <TeacherDashboard />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['teacher']}><TeacherDashboard /></ProtectedRoute>
           } />
           
           {/* ============ LECTURER ROUTES ============ */}
           <Route path="/lecturer/*" element={
-            <ProtectedRoute allowedRoles={['lecturer']}>
-              <LecturerDashboard />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['lecturer']}><LecturerDashboard /></ProtectedRoute>
           } />
           
           {/* ============ LEGACY STUDENT ROUTE ============ */}
           <Route path="/exam/*" element={
-            <ProtectedRoute allowedRoles={['student']}>
-              <StudentExamPortal />
-            </ProtectedRoute>
+            <ProtectedRoute allowedRoles={['student']}><StudentExamPortal /></ProtectedRoute>
           } />
           
           {/* ============ 404 CATCH ALL ============ */}
@@ -419,6 +274,6 @@ export const AppRouter = () => {
           } />
         </Routes>
       </AuthProvider>
-    </BrowserRouter>
+    </Router>
   );
 };

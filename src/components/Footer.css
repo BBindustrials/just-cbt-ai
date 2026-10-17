@@ -1,0 +1,467 @@
+/* =========================================
+   FOOTER
+========================================= */
+.footer {
+  background-color: var(--blue-950);
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+
+/* =========================================
+   BACKGROUND DECORATIONS
+========================================= */
+.footer-bg-decorations {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Gradient Glows */
+.footer-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px); 
+}
+
+.footer-glow-1 {
+  width: 1000px;
+  height: 1000px;
+  top: -500px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.4) 0%, rgba(23, 37, 84, 0) 70%);
+}
+
+.footer-glow-2 {
+  width: 600px;
+  height: 600px;
+  bottom: -200px;
+  right: -100px;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.15) 0%, rgba(23, 37, 84, 0) 70%);
+}
+
+/* Diagonal Light Rays */
+.footer-rays {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: conic-gradient(
+    from 180deg at 50% 100%,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.03) 45deg,
+    rgba(255, 255, 255, 0.08) 90deg,
+    rgba(255, 255, 255, 0.03) 135deg,
+    transparent 180deg
+  );
+  opacity: 0.8; 
+}
+
+/* Floating Shapes */
+.footer-deco-square {
+  position: absolute;
+  border-radius: 24px;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.footer-square-1 {
+  width: 200px;
+  height: 200px;
+  top: 10%;
+  left: -80px;
+  transform: rotate(25deg);
+}
+
+.footer-square-2 {
+  width: 120px;
+  height: 120px;
+  bottom: 20%;
+  right: 5%;
+  transform: rotate(-15deg);
+  background-color: rgba(30, 58, 138, 0.3);
+}
+
+.footer-deco-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 10px solid rgba(255, 255, 255, 0.03);
+}
+
+.footer-ring-1 {
+  width: 300px;
+  height: 300px;
+  top: 40%;
+  right: -100px;
+}
+
+.footer-relative-z {
+  position: relative;
+  z-index: 10;
+}
+
+/* =========================================
+   TOP SECTION
+========================================= */
+.footer-top {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 60px;
+  padding: 80px 24px 60px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  
+  /* ADD THIS LINE */
+  align-items: start; 
+}
+.footer-brand {
+  max-width: 400px;
+}
+
+.footer-logo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.footer-logo-img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 6px;
+  border: 2px solid var(--blue-800);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.footer-logo span {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.footer-tagline {
+  font-size: 1rem;
+  color: var(--blue-200);
+  line-height: 1.7;
+  margin-bottom: 32px;
+}
+
+/* Social Icons - Fixed to 22x22 */
+.footer-socials {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.social-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;  
+  height: 22px; 
+  background-color: transparent; 
+  border: none; 
+  border-radius: 0; 
+  color: #ffffff; 
+  transition: all 0.3s ease;
+  text-decoration: none;
+}
+
+.social-icon svg {
+  width: 22px;
+  height: 22px;
+  transition: transform 0.3s ease;
+}
+
+/* Hover Effects */
+.social-icon:hover {
+  transform: scale(1.15) translateY(-2px);
+}
+
+.social-icon.youtube:hover { color: #FF0000; }
+.social-icon.linkedin:hover { color: #0A66C2; }
+.social-icon.instagram:hover { color: #E1306C; }
+
+/* Newsletter */
+.footer-newsletter {
+  background-color: rgba(255, 255, 255, 0.05); 
+  border: 1px solid rgba(255, 255, 255, 0.15); 
+  /* Reduced padding from 32px to 24px */
+  padding: 24px; 
+  border-radius: 20px;
+  height: fit-content;
+  backdrop-filter: blur(12px); 
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2); 
+  
+  /* NEW: Pull the box up slightly */
+  margin-top: -20px; 
+}
+
+.footer-newsletter h4 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #ffffff;
+}
+
+.footer-newsletter p {
+  font-size: 0.95rem;
+  color: var(--blue-200);
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+
+.newsletter-form {
+  display: flex;
+  gap: 8px;
+}
+
+.newsletter-form input {
+  flex: 1;
+  padding: 14px 16px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 0.95rem;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.newsletter-form input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.newsletter-form input:focus {
+  border-color: var(--blue-400);
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.newsletter-form button {
+  background-color: var(--white);
+  color: var(--blue-950);
+  font-weight: 700;
+  padding: 14px 24px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.newsletter-form button:hover {
+  background-color: var(--blue-100);
+  transform: translateY(-2px);
+}
+
+/* =========================================
+   MIDDLE SECTION
+========================================= */
+.footer-middle {
+  padding: 60px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.footer-links-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 40px;
+}
+
+.footer-column h5 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 20px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.footer-column a,
+.footer-address {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--blue-200);
+  text-decoration: none;
+  margin-bottom: 12px;
+  transition: color 0.2s ease;
+  line-height: 1.5;
+}
+
+.footer-column a:hover {
+  color: #ffffff;
+}
+
+/* =========================================
+   BOTTOM SECTION
+========================================= */
+.footer-bottom {
+  padding: 24px 0;
+}
+
+.footer-bottom-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-bottom-content p {
+  font-size: 0.875rem;
+  color: var(--blue-200);
+  margin: 0;
+}
+
+.footer-bottom-links {
+  display: flex;
+  gap: 24px;
+}
+
+.footer-bottom-links a {
+  font-size: 0.875rem;
+  color: var(--blue-200);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.footer-bottom-links a:hover {
+  color: #ffffff;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+@media (max-width: 1024px) {
+  .footer-top {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  
+  .footer-links-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .footer-top {
+    padding: 60px 24px 40px 24px;
+  }
+
+  .footer-links-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .newsletter-form {
+    flex-direction: column;
+  }
+
+  .newsletter-form button {
+    width: 100%;
+  }
+
+  .footer-bottom-content {
+    flex-direction: column;
+    text-align: center;
+  }
+  
+  .footer-bottom-links {
+    justify-content: center;
+  }
+  
+  .footer-deco-square, .footer-deco-ring, .footer-rays {
+    display: none;
+  }
+  
+  .footer-glow-1 {
+    width: 600px;
+    height: 600px;
+    top: -300px;
+  }
+}
+
+/* =========================================
+   BOTTOM SECTION
+========================================= */
+.footer-bottom {
+  padding: 24px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.footer-bottom-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-bottom-content p {
+  font-size: 0.875rem;
+  color: var(--blue-200);
+  margin: 0;
+}
+
+/* NEW: Made by BB AITECH Credit Style */
+.footer-credit {
+  font-size: 0.875rem;
+  color: var(--blue-200);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.footer-credit a {
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.2s ease;
+  /* Reset the default block display of footer links */
+  display: inline;
+  margin-bottom: 0;
+}
+
+.footer-credit a:hover {
+  color: var(--gold-highlight);
+}
+
+.footer-bottom-links {
+  display: flex;
+  gap: 24px;
+}
+
+.footer-bottom-links a {
+  font-size: 0.875rem;
+  color: var(--blue-200);
+  text-decoration: none;
+  transition: color 0.2s ease;
+  display: inline;
+  margin-bottom: 0;
+}
+
+.footer-bottom-links a:hover {
+  color: #ffffff;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+@media (max-width: 768px) {
+  .footer-bottom-content {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+  
+  .footer-credit {
+    order: 3; /* Puts the credit at the very bottom on mobile */
+  }
+}

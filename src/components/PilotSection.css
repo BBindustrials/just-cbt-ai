@@ -341,14 +341,15 @@
 }
 
 /* FIXED: Removed the semicolon before !important */
-.stat-number {
+/* Adding .pilot-card in front scopes it ONLY to the Pilot Section */
+.pilot-card .stat-number {
   font-size: 2.5rem;
   font-weight: 800;
   color: #ffffff !important; 
   line-height: 1;
 }
 
-.stat-number.highlight {
+.pilot-card .stat-number.highlight {
   color: var(--gold-highlight) !important; 
 }
 
@@ -471,8 +472,8 @@
     padding: 24px;
   }
   
-  .stat-number {
-    font-size: 2rem;
+  .pilot-card .stat-number {
+    font-size: 2.0rem;
   }
   
   .pilot-top-svg {

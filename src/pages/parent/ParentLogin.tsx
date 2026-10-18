@@ -51,7 +51,6 @@ export const ParentLogin = () => {
     try {
       setIsLoadingBranding(true);
       
-      // Try to get school settings directly first
       const { data: settings, error: settingsError } = await supabase
         .from('school_settings')
         .select('*')
@@ -63,7 +62,6 @@ export const ParentLogin = () => {
         if (settings.school_name) {
           setInstitutionName(settings.school_name);
         }
-        // Get abbreviation from institutions
         if (settings.institution_id) {
           const { data: instData } = await supabase
             .from('institutions')
@@ -78,7 +76,6 @@ export const ParentLogin = () => {
         return;
       }
 
-      // Fallback: Get from institutions
       const { data: institutions, error: instError } = await supabase
         .from('institutions')
         .select('id, name, abbreviation')
@@ -107,7 +104,6 @@ export const ParentLogin = () => {
     }
   };
 
-  // Helper: Clean phone number
   const cleanPhoneNumber = (phone: string): string => {
     if (!phone) return '';
     return phone.replace(/\D/g, '');
@@ -136,7 +132,6 @@ export const ParentLogin = () => {
     console.log('🔍 Attempting login with:', { phone: cleanPhone, accessCode: cleanAccessCode });
 
     try {
-      // Step 1: Find the parent
       const { data: parent, error: parentError } = await supabase
         .from('parents')
         .select('*')
@@ -158,9 +153,6 @@ export const ParentLogin = () => {
         return;
       }
 
-      console.log('✅ Parent found:', parent);
-
-      // Step 2: Get linked students
       const { data: studentLinks, error: linksError } = await supabase
         .from('student_parents')
         .select(`
@@ -186,15 +178,12 @@ export const ParentLogin = () => {
         return;
       }
 
-      console.log('📚 Student links found:', studentLinks);
-
       if (!studentLinks || studentLinks.length === 0) {
         setMessage({ type: 'error', text: 'No children linked to this account. Please contact the school to link your children.' });
         setLoading(false);
         return;
       }
 
-      // Step 3: Get class names
       const children: ChildData[] = [];
       for (const link of studentLinks) {
         const student = link.student;
@@ -230,7 +219,6 @@ export const ParentLogin = () => {
         return;
       }
 
-      // Step 4: Store session
       const sessionData = {
         parent_id: parent.id,
         first_name: parent.first_name,
@@ -245,7 +233,6 @@ export const ParentLogin = () => {
       localStorage.setItem('parentSession', JSON.stringify(sessionData));
       console.log('💾 Session saved:', sessionData);
 
-      // Step 5: Redirect
       navigate('/parent/dashboard');
 
     } catch (error: any) {
@@ -271,18 +258,22 @@ export const ParentLogin = () => {
 
   return (
     <div className="parent-login-page">
+      
+      {/* BACKGROUND SVG DECORATIONS */}
+      <div className="parent-bg-shapes">
+        <div className="parent-shape-square-1"></div>
+        <div className="parent-shape-square-2"></div>
+        <div className="parent-shape-ring"></div>
+      </div>
+
       <div className="parent-login-container">
         <div className="parent-login-card">
           
-          {/* Back Button */}
           <Link to="/login" className="back-button" title="Go back">
             ←
           </Link>
 
-          {/* Branding */}
           <div className="login-branding">
-            
-            {/* JustCBT Main Logo */}
             <div className="justcbt-logo-container">
               <img src="/logo.png" alt="JustCBT Logo" />
               <span>JustCBT</span>
@@ -305,7 +296,6 @@ export const ParentLogin = () => {
             </div>
           </div>
 
-          {/* Login Form */}
           <div className="login-header">
             <h2>👨‍👩‍👧‍👦 Parent Portal</h2>
             <p>Log in to view your children's academic progress</p>
@@ -377,7 +367,6 @@ export const ParentLogin = () => {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="login-footer-bar">
           <p>Powered by <a href="https://justcbt.com" target="_blank" rel="noopener noreferrer">JustCBT</a></p>
         </div>

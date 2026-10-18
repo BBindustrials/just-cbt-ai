@@ -589,13 +589,13 @@
 }
 .stat-icon { font-size: 22px; line-height: 1; }
 .stat-value {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800;
   color: var(--deep-3);
   margin: 6px 0 2px;
   line-height: 1;
 }
-.stat-label { font-size: 12px; color: var(--ink-soft); font-weight: 700; }
+.stat-label { font-size: 10px !important!; color: var(--ink-soft); font-weight: 700; }
 .stat-sub { font-size: 11px; color: var(--ink-faint); margin-top: 4px; }
 
 /* ==========================================================================
@@ -3011,4 +3011,23 @@
   .idc-theme-name { display: none; }
   .idc-theme-chip { padding: 6px; }
   .idc-theme-swatch { width: 22px; height: 22px; }
+}
+
+/* Force dashboard stats to a controlled size */
+.institution-admin-dashboard .stat-value {
+  font-size: 20px !important;
+  font-weight: 800;
+  color: var(--deep-3);
+}
+
+@media (max-width: 900px) {
+  .institution-admin-dashboard .stat-value {
+    font-size: 18px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .institution-admin-dashboard .stat-value {
+    font-size: 16px !important;
+  }
 }

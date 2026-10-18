@@ -2102,12 +2102,12 @@ export const InstitutionAdminDashboard = () => {
 
               {/* Stats */}
               <div className="stats-grid">
-                <div className="stat-card"><div className="stat-icon">👩‍🏫</div><div className="stat-value">{stats.totalTeachers}</div><div className="stat-label">Total {isSecondary ? 'Teachers' : 'Lecturers'}</div><div className="stat-sub">Active: {stats.activeTeachers}</div></div>
-                <div className="stat-card"><div className="stat-icon">🎓</div><div className="stat-value">{stats.totalStudents}</div><div className="stat-label">Total Students</div><div className="stat-sub">Active: {stats.activeStudents}</div></div>
-                <div className="stat-card"><div className="stat-icon">📚</div><div className="stat-value">{stats.totalClasses || stats.totalDepartments}</div><div className="stat-label">{isSecondary ? 'Classes' : 'Departments'}</div><div className="stat-sub">{isSecondary ? 'This session' : 'Faculties'}</div></div>
-                <div className="stat-card"><div className="stat-icon">📖</div><div className="stat-value">{stats.totalSubjects || stats.totalCourses}</div><div className="stat-label">{isSecondary ? 'Subjects' : 'Courses'}</div><div className="stat-sub">{isSecondary ? 'Offered' : 'Available'}</div></div>
-                <div className="stat-card"><div className="stat-icon">📨</div><div className="stat-value">{stats.pendingInvitations}</div><div className="stat-label">Pending Invitations</div><div className="stat-sub">Awaiting response</div></div>
-                <div className="stat-card"><div className="stat-icon">📊</div><div className="stat-value">{stats.teachersWithCompleteSubmissions}</div><div className="stat-label">Complete Submissions</div><div className="stat-sub">All materials published</div></div>
+                <div className="stat-card"><div className="stat-icon">👩‍🏫</div><div className="stat-value">{stats.totalTeachers}</div><div className="stat-label">Total {isSecondary ? 'Teachers' : 'Lecturers'}</div></div>
+                <div className="stat-card"><div className="stat-icon">🎓</div><div className="stat-value">{stats.totalStudents}</div><div className="stat-label">Total Students</div></div>
+                <div className="stat-card"><div className="stat-icon">📚</div><div className="stat-value">{stats.totalClasses || stats.totalDepartments}</div><div className="stat-label">{isSecondary ? 'Classes' : 'Departments'}</div></div>
+                <div className="stat-card"><div className="stat-icon">📖</div><div className="stat-value">{stats.totalSubjects || stats.totalCourses}</div><div className="stat-label">{isSecondary ? 'Subjects' : 'Courses'}</div></div>
+                <div className="stat-card"><div className="stat-icon">📨</div><div className="stat-value">{stats.pendingInvitations}</div><div className="stat-label">Pending Invitations</div></div>
+                <div className="stat-card"><div className="stat-icon">📊</div><div className="stat-value">{stats.teachersWithCompleteSubmissions}</div><div className="stat-label">Complete Submissions</div></div>
               </div>
 
               {/* Quick Actions */}

@@ -96,6 +96,14 @@ export const StudentLogin = () => {
 
   return (
     <div className="student-login-page">
+      
+      {/* BACKGROUND SVG DECORATIONS */}
+      <div className="student-bg-shapes">
+        <div className="student-shape-square-1"></div>
+        <div className="student-shape-square-2"></div>
+        <div className="student-shape-ring"></div>
+      </div>
+
       <div className="student-login-container">
         <div className="student-login-card">
           

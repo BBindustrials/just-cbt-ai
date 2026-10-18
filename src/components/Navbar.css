@@ -2,23 +2,22 @@
    NAVBAR BASE STYLES
 ========================================= */
 .navbar {
-  position: fixed; /* Fixed to top */
+  position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   z-index: 1000;
   padding: 20px 0;
   transition: all 0.4s ease;
-  background-color: transparent; /* Starts transparent */
+  background-color: transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* When user scrolls down */
 .navbar.scrolled {
   background-color: #ffffff;
   padding: 12px 0;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-  border-bottom: 1px solid #dbeafe; /* --blue-100 */
+  border-bottom: 1px solid #dbeafe;
 }
 
 .nav-container {
@@ -33,26 +32,43 @@
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   cursor: pointer;
+}
+
+/* Give the logo image a premium app-icon shape */
+.logo img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  background-color: #ffffff;
+  border-radius: 10px; /* Smooth rounded square */
+  padding: 5px; /* Adds breathing room inside the white box */
+  border: 1px solid rgba(255, 255, 255, 0.2); /* Subtle border */
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); /* Lifts it off the background */
+  transition: all 0.4s ease;
+}
+
+/* When the user scrolls (Navbar becomes white), give it a blue border */
+.navbar.scrolled .logo img {
+  border-color: var(--blue-100);
+  box-shadow: 0 4px 12px rgba(30, 58, 138, 0.1);
+}
+
+/* Slight pop on hover */
+.logo:hover img {
+  transform: scale(1.05) rotate(-3deg);
 }
 
 .logo span {
   font-size: 1.5rem;
   font-weight: 800;
   transition: color 0.4s ease;
+  letter-spacing: -0.5px;
 }
 
-/* WHEN NOT SCROLLED (Over Dark Blue Hero) */
-.logo-light {
-  color: #ffffff !important; /* Pure White */
-}
-
-/* WHEN SCROLLED (Navbar is White) */
-.logo-dark {
-  color: #172554 !important; /* Deep Blue */
-}
-
+.logo-light { color: #ffffff !important; }
+.logo-dark { color: #172554 !important; }
 /* =========================================
    NAV LINKS
 ========================================= */
@@ -68,28 +84,23 @@
   transition: color 0.3s ease;
 }
 
-/* Links when navbar is transparent */
-.links-light a {
-  color: #ffffff;
-}
-.links-light a:hover {
-  color: #dbeafe; /* Soft blue on hover */
-}
+.links-light a { color: #ffffff; }
+.links-light a:hover { color: #dbeafe; }
 
-/* Links when navbar is scrolled/white */
-.links-dark a {
-  color: #1e293b; /* Dark Slate */
-}
-.links-dark a:hover {
-  color: #1e3a8a; /* Deep Blue on hover */
-}
+.links-dark a { color: #1e293b; }
+.links-dark a:hover { color: #1e3a8a; }
 
 /* =========================================
-   NAV BUTTONS
+   DESKTOP BUTTONS
 ========================================= */
-.nav-buttons {
+.desktop-buttons {
   display: flex;
   gap: 12px;
+}
+
+/* Hide mobile-only buttons on desktop */
+.mobile-only-buttons {
+  display: none;
 }
 
 /* Outline Button Base */
@@ -104,7 +115,6 @@
   background: transparent;
 }
 
-/* Outline Button when navbar is transparent */
 .btn-outline-light {
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.4);
@@ -114,17 +124,16 @@
   border-color: #ffffff;
 }
 
-/* Outline Button when navbar is scrolled/white */
 .btn-outline-dark {
   color: #172554;
-  border: 1px solid #bfdbfe; /* --blue-200 */
+  border: 1px solid #bfdbfe;
 }
 .btn-outline-dark:hover {
-  background: #eff6ff; /* --blue-50 */
+  background: #eff6ff;
   border-color: #1e3a8a;
 }
 
-/* Primary CTA Button in Navbar */
+/* Primary CTA Button */
 .nav-cta {
   padding: 10px 20px;
   border-radius: 8px;
@@ -135,7 +144,6 @@
   border: none;
 }
 
-/* Button state when navbar is transparent */
 .navbar.transparent .nav-cta {
   background-color: #ffffff;
   color: #172554;
@@ -146,9 +154,8 @@
   box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
 }
 
-/* Button state when navbar is scrolled/white */
 .navbar.scrolled .nav-cta {
-  background-color: #1e3a8a; /* Deep Blue */
+  background-color: #1e3a8a;
   color: #ffffff;
 }
 .navbar.scrolled .nav-cta:hover {
@@ -157,7 +164,7 @@
   box-shadow: 0 4px 12px rgba(30, 58, 138, 0.3);
 }
 
-/* Mobile Menu Toggle Button (Hidden on Desktop) */
+/* Mobile Menu Toggle Button */
 .nav-toggle {
   display: none;
   background: none;
@@ -179,34 +186,75 @@
   }
 
   /* Hide desktop buttons */
-  .nav-buttons {
+  .desktop-buttons {
     display: none;
   }
 
   /* Mobile Menu Dropdown */
   .nav-links {
-    display: none; /* Hidden by default */
+    display: none;
     flex-direction: column;
     position: absolute;
     top: 100%;
     left: 0;
     width: 100%;
     background: #ffffff;
-    padding: 20px;
+    padding: 24px;
     box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
     gap: 16px;
     z-index: 1001;
+    border-top: 1px solid #f1f5f9;
   }
 
   .nav-links.open {
     display: flex;
   }
 
-  /* Force dark text in mobile dropdown regardless of scroll state */
   .nav-links.open a {
     color: #1e293b;
+    font-size: 1.1rem;
+    padding: 8px 0;
+    border-bottom: 1px solid #f1f5f9;
   }
+  
+  .nav-links.open a:last-of-type {
+    border-bottom: none;
+  }
+
   .nav-links.open a:hover {
     color: #1e3a8a;
+  }
+
+  /* SHOW the mobile buttons inside the dropdown */
+  .mobile-only-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  /* Style the mobile Login button */
+  .btn-mobile-login {
+    width: 100%;
+    padding: 14px;
+    font-size: 1rem;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    color: #172554;
+    background: #ffffff;
+    font-weight: 700;
+  }
+
+  /* Style the mobile Get Started button */
+  .btn-mobile-cta {
+    width: 100%;
+    padding: 14px;
+    font-size: 1rem;
+    border-radius: 10px;
+    background-color: #1e3a8a;
+    color: #ffffff;
+    font-weight: 700;
+    border: none;
+    box-shadow: 0 4px 12px rgba(30, 58, 138, 0.2);
   }
 }

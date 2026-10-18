@@ -146,7 +146,7 @@ export default function SolutionsSection() {
             <line x1="12" y1="18" x2="12.01" y2="18"/>
           </svg>
         </div>
-        <span>Available on all Android, iOS and Desktop devices</span>
+        <span>Available on all Android and Desktop devices</span>
       </div>
 
     </section>

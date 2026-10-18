@@ -198,7 +198,7 @@
 }
 
 /* =========================================
-   ORBS CONTAINER (V-Shape Layout)
+   ORBS CONTAINER (V-Shape Layout for Desktop)
 ========================================= */
 .orbs-container {
   display: flex;
@@ -218,7 +218,7 @@
   z-index: 2;
 }
 
-/* THE V-SHAPE MAGIC */
+/* THE V-SHAPE MAGIC (Desktop Only) */
 .orb-schools { margin-top: 0; }
 .orb-teachers { margin-top: 120px; z-index: 3; }
 .orb-students { margin-top: 0; }
@@ -320,16 +320,13 @@
 }
 
 /* =========================================
-   SMOOTH ANIMATIONS (Delayed for visibility)
+   SMOOTH ANIMATIONS
 ========================================= */
-
-/* 1. Header Animation (Starts immediately when visible) */
 .who-header-block {
   opacity: 0;
   transform: translateY(40px);
   transition: opacity 1.8s cubic-bezier(0.25, 1, 0.5, 1),
               transform 1.8s cubic-bezier(0.25, 1, 0.5, 1);
-  /* Force the transition to be respected */
   transition-duration: 1.8s !important;
 }
 
@@ -338,7 +335,6 @@
   transform: translateY(0);
 }
 
-/* 2. Orbs Animation (Waits for the delay set in the JSX) */
 .orb-wrapper {
   opacity: 0;
   transform: translateY(80px); 
@@ -352,8 +348,89 @@
   transform: translateY(0);
 }
 
-/* Ensure the hover effect still works after animation finishes */
 .orb-wrapper.animate-orb-in:hover {
   transform: translateY(-12px); 
   transition: transform 0.3s ease; 
+}
+
+/* =========================================
+   📱 MOBILE FIXES (The crucial part)
+========================================= */
+
+/* Tablet layout (iPad, etc.) */
+@media (max-width: 1024px) {
+  .orbs-container {
+    flex-wrap: wrap;
+    gap: 40px;
+  }
+  
+  /* Remove V-shape on tablets */
+  .orb-schools, .orb-teachers, .orb-students {
+    margin-top: 0; 
+  }
+  
+  .who-main-title {
+    font-size: 2.5rem;
+    white-space: normal;
+    text-align: center;
+  }
+  
+  .who-header-deco {
+    display: none; /* Hide the lines around the header on small screens */
+  }
+}
+
+/* Phone layout */
+@media (max-width: 768px) {
+  .who-is-it-for {
+    padding: 80px 0;
+  }
+
+  .who-main-title {
+    font-size: 2rem;
+  }
+
+  .who-subtitle {
+    font-size: 1rem;
+    margin-bottom: 40px;
+  }
+  
+  /* Make the container a single column */
+  .orbs-container {
+    flex-direction: column;
+    align-items: center;
+    gap: 50px; /* Space between the three cards */
+    padding: 20px 0;
+  }
+
+  /* Make the cards take up a comfortable width on phone */
+  .orb-wrapper {
+    width: 100%;
+    max-width: 340px;
+  }
+
+  /* Scale the image down */
+  .orb-image-container {
+    width: 220px;
+    height: 220px;
+    margin-bottom: -30px; /* Reduce overlap slightly */
+  }
+
+  /* Adjust content padding for the smaller image overlap */
+  .orb-content {
+    padding: 50px 20px 24px 20px;
+  }
+  
+  .orb-content h3 {
+    font-size: 1.3rem;
+  }
+
+  /* Hide the busiest background shapes on mobile */
+  .who-deco-ring-1, 
+  .who-deco-rect-1, 
+  .who-deco-rect-2, 
+  .who-deco-square-5,
+  .who-deco-ring-3 {
+    display: none;
+  }
 }

@@ -595,7 +595,7 @@
   margin: 6px 0 2px;
   line-height: 1;
 }
-.stat-label { font-size: 10px !important!; color: var(--ink-soft); font-weight: 700; }
+.stat-label { font-size: 10px !important; color: var(--ink-soft); font-weight: 700; }
 .stat-sub { font-size: 11px; color: var(--ink-faint); margin-top: 4px; }
 
 /* ==========================================================================

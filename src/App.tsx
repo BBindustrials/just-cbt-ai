@@ -5,57 +5,28 @@ import { recoverSession } from './services/supabase/supabaseClient';
 
 function App() {
   // ============================================================
-  // TAB-SWITCH RECOVERY
-  //
-  // Chrome throttles timers on backgrounded tabs, so Supabase's
-  // auto token refresh can miss its schedule. When the user comes
-  // back and clicks a dashboard section, the query fires with an
-  // expired token, the auth client tries to refresh at that exact
-  // moment, and every subsequent query hangs until the refresh
-  // completes — sometimes never, until the page is refreshed.
-  //
-  // This effect pre-empts that:
-  //
-  //   1. When the tab becomes visible again, immediately check if
-  //      the session token is stale and refresh it BEFORE the user
-  //      clicks anything. By the time they click, the token is
-  //      already fresh and the query runs normally.
-  //
-  //   2. If the tab was backgrounded for more than 30 minutes,
-  //      hard-reload the page. This guarantees a clean JS context,
-  //      fresh token, and no stuck navigator.locks — bulletproof
-  //      recovery for long background sessions. Users lose their
-  //      scroll position and any unsaved form data, so we only
-  //      trigger this after a substantial absence.
+  // 1. TAB-SWITCH RECOVERY (Web Only)
   // ============================================================
   useEffect(() => {
     let backgroundedAt: number | null = null;
 
     const handleVisibility = async () => {
-      // Record when we left
       if (document.visibilityState === 'hidden') {
         backgroundedAt = Date.now();
         return;
       }
 
-      // Only act when we come back
       if (document.visibilityState !== 'visible') return;
 
-      // ---- 30 min away → hard reload ----
-      if (
-        backgroundedAt &&
-        Date.now() - backgroundedAt > 30 * 60 * 1000
-      ) {
-        console.log(
-          '🔄 Tab was backgrounded for 30+ minutes. Reloading to recover session.'
-        );
+      // If tab was backgrounded for > 30 mins, hard reload
+      if (backgroundedAt && Date.now() - backgroundedAt > 30 * 60 * 1000) {
+        console.log('🔄 Tab was backgrounded for 30+ minutes. Reloading to recover session.');
         window.location.reload();
         return;
       }
 
       backgroundedAt = null;
 
-      // ---- Otherwise, silently recover the session ----
       try {
         await recoverSession();
       } catch (err) {
@@ -70,6 +41,49 @@ function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleVisibility);
     };
+  }, []);
+
+  // ============================================================
+  // 2. AUTO UPDATE CHECKER & CACHE CLEARING (Native App Only)
+  // ============================================================
+  useEffect(() => {
+    // Detect if the app is running inside Capacitor (Android/iOS) or Tauri (Desktop)
+    const isNativeApp = 
+      window.location.protocol === 'capacitor:' || 
+      window.location.protocol === 'tauri:' ||
+      window.navigator.userAgent.includes('JustCBTApp');
+
+    if (!isNativeApp) return;
+
+    const checkForUpdates = async () => {
+      try {
+        // Fetch the version file hosted on your live website
+        const response = await fetch('https://justcbtai.com/version.json');
+        const data = await response.json();
+
+        // IMPORTANT: Update this version string every time you build a new APK
+        const currentAppVersion = '1.0.0'; 
+
+        if (data.latest_version !== currentAppVersion) {
+          // Show a native prompt asking the user to update
+          const shouldUpdate = window.confirm(
+            `A new version of JustCBT (${data.latest_version}) is available. Would you like to download it now?`
+          );
+
+          if (shouldUpdate) {
+            // Open the download link in the phone's default browser
+            // (Note: You may want to use a Capacitor Browser plugin for a smoother experience)
+            window.open(data.apk_url, '_system');
+          }
+        }
+      } catch (err) {
+        console.error('Update check failed:', err);
+      }
+    };
+
+    // Run the check after a short delay so it doesn't block the app from loading
+    const timer = setTimeout(checkForUpdates, 3000);
+    return () => clearTimeout(timer);
   }, []);
 
   return <AppRouter />;

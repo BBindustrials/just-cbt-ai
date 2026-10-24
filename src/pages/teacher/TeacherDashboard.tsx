@@ -10,6 +10,7 @@ import { LessonPlanManager, LessonPlanManagerRef } from './LessonPlanManager';
 import { MarkdownRenderer } from '../../components/common/MarkdownRenderer';
 import { aiService } from '../../services/ai/aiService';
 import { ExamManager } from './ExamManager';
+import { QuestionPaperManager } from './QuestionPaperManager';
 import { TeacherTheoryReview } from './TeacherTheoryReview';
 import { AttendanceScanner } from './AttendanceScanner';
 import { TeacherAttendance } from './TeacherAttendance';
@@ -117,6 +118,7 @@ type Tab =
   | 'check-in'
   | 'my-attendance'
   | 'question-bank'
+  | 'question-papers'
   | 'lesson-notes'
   | 'lesson-plans'
   | 'create-exam'
@@ -389,22 +391,21 @@ export const TeacherDashboard = () => {
     }
     setCheckingClassTeacher(true);
     try {
-      // Pick the row for the current session if it exists, otherwise fall
-      // back to the most recently assigned class-teacher row.
       const { data, error } = await supabase
         .from('class_teachers')
-        .select(`
+        .select(
+          `
           id,
           class_id,
           classes:class_id ( id, name )
-        `)
+        `
+        )
         .eq('teacher_id', user.id)
         .order('assigned_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (error) {
-        // Table may not exist yet — silently skip
         console.warn('class_teachers lookup:', error.message);
         setMyClass(null);
         return;
@@ -412,7 +413,6 @@ export const TeacherDashboard = () => {
 
       if (data && (data as any).class_id) {
         const cls = (data as any).classes;
-        // Count students in that class
         const { count } = await supabase
           .from('students')
           .select('id', { count: 'exact', head: true })
@@ -892,6 +892,7 @@ export const TeacherDashboard = () => {
         { id: 'lesson-notes', label: 'Lesson Notes', icon: '📖' },
         { id: 'lesson-plans', label: 'Lesson Plans', icon: '📋' },
         { id: 'question-bank', label: 'Question Bank', icon: '📚' },
+        { id: 'question-papers', label: 'Question Papers', icon: '📄' },
       ],
     },
     {
@@ -1239,6 +1240,12 @@ export const TeacherDashboard = () => {
                     </button>
                     <button
                       className="btn-secondary"
+                      onClick={() => setActiveTab('question-papers')}
+                    >
+                      📄 Question Papers
+                    </button>
+                    <button
+                      className="btn-secondary"
                       onClick={() => setActiveTab('class-students')}
                     >
                       👨‍🎓 View My Students
@@ -1311,7 +1318,7 @@ export const TeacherDashboard = () => {
                     onToast={(
                       type: 'success' | 'error' | 'info' | 'warning',
                       text: string
-                    ) => showMessage(type, text)} 
+                    ) => showMessage(type, text)}
                   />
                 </div>
               )}
@@ -1506,6 +1513,23 @@ export const TeacherDashboard = () => {
                         subjects={subjects}
                       />
                     </div>
+                  )}
+                </div>
+              )}
+
+              {/* ---------- QUESTION PAPERS ---------- */}
+              {activeTab === 'question-papers' && (
+                <div className="dashboard-section full-width">
+                  {institution && (
+                    <QuestionPaperManager
+                      institutionId={institution.id}
+                      subjects={subjects}
+                      branding={{
+                        schoolName: schoolSettings?.school_name || institution.name,
+                        address: schoolSettings?.address || '',
+                        logoUrl: schoolSettings?.logo_url || null,
+                      }} 
+                    />
                   )}
                 </div>
               )}

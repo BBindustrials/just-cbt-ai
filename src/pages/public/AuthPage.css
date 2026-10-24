@@ -432,3 +432,39 @@
     font-size: 0.85rem;
   }
 }
+
+/* ----- PASSWORD INPUT WRAPPER & EYE ICON ----- */
+.password-input-wrapper {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrapper input {
+  width: 100%;
+  /* Add padding to the right so the text doesn't hide behind the eye icon */
+  padding-right: 50px; 
+}
+
+.password-toggle {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  color: #6b7a8f;
+  transition: color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  z-index: 10;
+}
+
+.password-toggle:hover {
+  color: var(--auth-blue-950);
+}

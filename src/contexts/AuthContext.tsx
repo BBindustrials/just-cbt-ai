@@ -7,7 +7,7 @@ import React, {
   ReactNode,
 } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase, withTimeout } from '../services/supabase/supabaseClient';
+import { supabase } from '../services/supabase/supabaseClient';
 
 interface AuthContextType {
   user: User | null;
@@ -17,6 +17,7 @@ interface AuthContextType {
   userRole: string | null;
   userProfile: any | null;
   authReady: boolean;
+  refreshAuth: () => Promise<void>; // ✅ Added this
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -33,157 +34,112 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<any | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
-  // ============================================
-  // FETCH PROFILE
-  // ============================================
   const fetchUserProfile = useCallback(async (userId: string) => {
     try {
-      console.log('🔍 Fetching profile for user:', userId);
-
-      const { data, error } = await withTimeout(
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .single(),
-        8000,
-        'Fetch user profile'
-      );
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
 
       if (error) {
-        console.error('❌ Error fetching user profile:', error);
-        try {
-          const { data: { user: authUser } } = await withTimeout(
-            supabase.auth.getUser(),
-            8000,
-            'Fetch auth user'
-          );
-          const fallbackRole = authUser?.user_metadata?.role || null;
-          setUserRole(fallbackRole);
-        } catch (fallbackErr) {
-          console.warn('⚠️ Fallback role lookup failed:', fallbackErr);
-          setUserRole(null);
-        }
+        console.error('❌ Profile fetch error:', error);
         return null;
       }
-
-      console.log('✅ Profile fetched:', data);
+      
       setUserProfile(data);
       setUserRole(data?.role || null);
       return data;
     } catch (error) {
-      console.error('❌ Error fetching user profile:', error);
+      console.error('❌ Profile fetch exception:', error);
       return null;
     }
   }, []);
 
-  // ============================================
-  // AUTH STATE LISTENER
-  // ============================================
+  // ✅ This function can be called manually to force an update
+  const refreshAuth = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      setSession(session);
+      setUser(session.user);
+      await fetchUserProfile(session.user.id);
+    }
+  }, [fetchUserProfile]);
+
   useEffect(() => {
-    let mounted = true;
+    let isMounted = true;
 
-    // Safety net: if anything hangs, unblock the UI after 10s
-    const safetyTimeout = setTimeout(() => {
-      if (mounted) {
-        console.warn('⏱️ Auth initialization timed out — forcing ready');
-        setLoading(false);
-        setAuthReady(true);
-      }
-    }, 10000);
+    // 1. Check for existing session immediately
+    const initializeAuth = async () => {
+      try {
+        const { data: { session: initialSession } } = await supabase.auth.getSession();
+        
+        if (!isMounted) return;
 
-    // 1. Get initial session
-    withTimeout(supabase.auth.getSession(), 8000, 'Initial session')
-      .then(async ({ data: { session: initialSession } }) => {
-        if (!mounted) return;
-
-        console.log('📦 Initial session:', initialSession ? 'Found' : 'None');
-        setSession(initialSession);
-        setUser(initialSession?.user ?? null);
-
-        if (initialSession?.user) {
+        if (initialSession) {
+          setSession(initialSession);
+          setUser(initialSession.user);
           await fetchUserProfile(initialSession.user.id);
         }
+      } catch (err) {
+        console.error('Auth init error:', err);
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+          setAuthReady(true);
+        }
+      }
+    };
 
-        if (mounted) {
-          setLoading(false);
-          setAuthReady(true);
-          clearTimeout(safetyTimeout);
-        }
-      })
-      .catch((err) => {
-        console.error('❌ Initial session fetch failed:', err);
-        if (mounted) {
-          setLoading(false);
-          setAuthReady(true);
-          clearTimeout(safetyTimeout);
-        }
-      });
+    initializeAuth();
 
     // 2. Listen for auth changes
-    const { data: listener } = supabase.auth.onAuthStateChange(
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
-        if (!mounted) return;
-        console.log('🔄 Auth event:', event);
+        if (!isMounted) return;
 
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           setSession(newSession);
           setUser(newSession?.user ?? null);
-
           if (newSession?.user) {
             await fetchUserProfile(newSession.user.id);
           }
-          setAuthReady(true);
         } else if (event === 'SIGNED_OUT') {
           setSession(null);
           setUser(null);
-          setUserProfile(null);
           setUserRole(null);
-          setAuthReady(false);
-        } else if (event === 'USER_UPDATED') {
-          setUser(newSession?.user ?? null);
+          setUserProfile(null);
         }
-
-        setLoading(false);
       }
     );
 
     return () => {
-      mounted = false;
-      clearTimeout(safetyTimeout);
-      listener.subscription.unsubscribe();
+      isMounted = false;
+      subscription.unsubscribe();
     };
   }, [fetchUserProfile]);
 
-  // ============================================
-  // SIGN OUT
-  // ============================================
   const signOut = async () => {
-    try {
-      await withTimeout(supabase.auth.signOut(), 8000, 'Sign out');
-    } catch (err) {
-      console.warn('Sign out timed out — clearing local state anyway:', err);
-    } finally {
-      setUser(null);
-      setSession(null);
-      setUserProfile(null);
-      setUserRole(null);
-      setAuthReady(false);
-    }
-  };
-
-  const value = {
-    user,
-    session,
-    loading,
-    signOut,
-    userRole,
-    userProfile,
-    authReady,
+    setUser(null);
+    setSession(null);
+    setUserProfile(null);
+    setUserRole(null);
+    await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ 
+      user, 
+      session, 
+      loading, 
+      signOut, 
+      userRole, 
+      userProfile, 
+      authReady,
+      refreshAuth // ✅ Passed to context
+    }}>
+      {children}
+    </AuthContext.Provider>
   );
 };
 

@@ -138,16 +138,18 @@
   height: 48px;
   object-fit: contain;
   background-color: #ffffff;
-  border-radius: 12px;
+  border-radius: 16px; /* Changed from 12px for a smoother look */
   padding: 6px;
   border: 2px solid var(--blue-800);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); /* Slightly deeper shadow */
 }
 
 .footer-logo span {
   font-size: 1.75rem;
-  font-weight: 800;
+  font-weight: 900; /* Increased from 800 */
   letter-spacing: -0.5px;
+  color: #ffffff !important; /* Forces pure white */
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); /* Adds depth */
 }
 
 .footer-tagline {
@@ -164,6 +166,7 @@
   align-items: center;
 }
 
+/* Make the social icons pure white so they are visible */
 .social-icon {
   display: flex;
   align-items: center;
@@ -172,24 +175,26 @@
   height: 22px; 
   border: none; 
   border-radius: 0; 
-  color: #ffffff; 
+  color: #ffffff !important; /* Force white */
   transition: all 0.3s ease;
   text-decoration: none;
+  opacity: 1 !important; /* Ensure they aren't transparent */
 }
 
 .social-icon svg {
   width: 22px;
   height: 22px;
   transition: transform 0.3s ease;
+  fill: currentColor;
 }
 
 .social-icon:hover {
   transform: scale(1.15) translateY(-2px);
 }
 
-.social-icon.youtube:hover { color: #FF0000; }
-.social-icon.linkedin:hover { color: #0A66C2; }
-.social-icon.instagram:hover { color: #E1306C; }
+.social-icon.youtube:hover { color: #FF0000 !important; }
+.social-icon.linkedin:hover { color: #0A66C2 !important; }
+.social-icon.instagram:hover { color: #E1306C !important; }
 
 /* Newsletter */
 .footer-newsletter {

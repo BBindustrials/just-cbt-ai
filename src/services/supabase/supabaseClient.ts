@@ -11,6 +11,10 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // ============================================
 // MAIN CLIENT — manages the user session
 // ============================================
+// ✅ Removed the custom `lock` override. The default navigator.locks
+// implementation is correct and serializes refresh calls. The hang was
+// caused by (a) a stale token in localStorage and (b) an auth-event
+// storm from tab-visibility changes — NOT by the default lock.
 export const supabase: SupabaseClient = createClient(
   supabaseUrl,
   supabaseAnonKey,
@@ -20,9 +24,6 @@ export const supabase: SupabaseClient = createClient(
       persistSession: true,
       detectSessionInUrl: true,
       flowType: 'pkce',
-      // ✅ CRITICAL FIX: This ensures the user's login token is saved 
-      // to the phone/browser storage permanently so they stay logged in.
-      storage: window.localStorage, 
     },
   },
 );

@@ -33,6 +33,7 @@ import Compliance from '../pages/public/Compliance';
 import BookDemo from '../pages/public/BookDemo';
 import DemoSuccess from '../pages/public/DemoSuccess';
 
+// Placeholder for future phase
 const LecturerDashboard = () => <div>Lecturer Dashboard</div>;
 
 // ============================================
@@ -64,46 +65,46 @@ const LoadingSpinner = () => (
 );
 
 // ============================================
-// SMART REDIRECT (Auto-Login Magic)
+// 🔥 NEW: SMART REDIRECT (Auto-Login Magic)
+// If the user is already logged in, skip the public pages
 // ============================================
 const SmartRedirect: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, userRole, loading } = useAuth();
+  const { user, userRole, loading, authReady } = useAuth();
 
-  // If auth is still loading, show spinner
-  if (loading) return <LoadingSpinner />;
+  if (loading || !authReady) return <LoadingSpinner />;
 
-  // ✅ FIX: If user exists but role hasn't loaded yet, wait for the role
-  if (user && !userRole) return <LoadingSpinner />;
-
-  // Now we are sure both user and role are loaded
+  // If the user is logged in, redirect them to their correct dashboard
   if (user && userRole) {
     switch (userRole) {
-      case 'platform_admin': return <Navigate to="/platform-admin" replace />;
-      case 'institution_admin': return <Navigate to="/institution-admin" replace />;
-      case 'teacher': return <Navigate to="/teacher" replace />;
-      case 'lecturer': return <Navigate to="/lecturer" replace />;
-      case 'student': return <Navigate to="/exam/dashboard" replace />;
-      default: return <Navigate to="/platform-admin" replace />;
+      case 'platform_admin':
+        return <Navigate to="/platform-admin" replace />;
+      case 'institution_admin':
+        return <Navigate to="/institution-admin" replace />;
+      case 'teacher':
+        return <Navigate to="/teacher" replace />;
+      case 'lecturer':
+        return <Navigate to="/lecturer" replace />;
+      case 'student':
+        return <Navigate to="/exam/dashboard" replace />;
+      default:
+        return <Navigate to="/platform-admin" replace />;
     }
   }
 
+  // If not logged in, show the page normally
   return <>{children}</>;
 };
 
 // ============================================
-// PROTECTED ROUTE
+// PROTECTED ROUTE (Role-Based)
 // ============================================
 const ProtectedRoute: React.FC<{ 
   children: React.ReactNode;
   allowedRoles?: string[];
 }> = ({ children, allowedRoles }) => {
-  const { user, loading, userRole } = useAuth();
+  const { user, loading, userRole, authReady } = useAuth();
 
-  if (loading) return <LoadingSpinner />;
-  
-  // ✅ FIX: Wait for role to load before deciding to redirect
-  if (user && !userRole) return <LoadingSpinner />;
-
+  if (loading || !authReady) return <LoadingSpinner />;
   if (!user) return <Navigate to="/login" replace />;
   if (!allowedRoles || allowedRoles.length === 0) return <>{children}</>;
 
@@ -120,9 +121,6 @@ const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   const { user, loading, userRole } = useAuth();
 
   if (loading) return <LoadingSpinner />;
-  
-  // ✅ FIX: Wait for role to load
-  if (user && !userRole) return <LoadingSpinner />;
 
   if (!user) {
     return <Navigate to="/student/login" replace />;
@@ -137,7 +135,7 @@ const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 };
 
 // ============================================
-// PARENT ROUTE
+// PARENT ROUTE (Uses localStorage)
 // ============================================
 const ParentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
@@ -187,10 +185,10 @@ export const AppRouter = () => {
   const Router = isNativeApp ? HashRouter : BrowserRouter;
 
   return (
-    <AuthProvider>
-      <Router>
+    <Router>
+      <AuthProvider>
         <Routes>
-          {/* ============ PUBLIC ROUTES ============ */}
+          {/* ============ PUBLIC ROUTES (Wrapped in SmartRedirect) ============ */}
           
           <Route path="/" element={
             <SmartRedirect><LandingPage /></SmartRedirect>
@@ -244,6 +242,7 @@ export const AppRouter = () => {
             <ProtectedRoute allowedRoles={['institution_admin']}><CompileResults /></ProtectedRoute>
           } />
           
+          {/* Institution Forms */}
           <Route path="/institution-admin/forms/student" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="student" /></ProtectedRoute>} />
           <Route path="/institution-admin/forms/class" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="class" /></ProtectedRoute>} />
           <Route path="/institution-admin/forms/department" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="department" /></ProtectedRoute>} />
@@ -253,6 +252,7 @@ export const AppRouter = () => {
           <Route path="/institution-admin/forms/teacher" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="teacher" /></ProtectedRoute>} />
           <Route path="/institution-admin/forms/session" element={<ProtectedRoute allowedRoles={['institution_admin']}><InstitutionFormPage type="session" /></ProtectedRoute>} />
           
+          {/* Institution Admin Dashboard (Wildcard MUST be last) */}
           <Route path="/institution-admin/*" element={
             <ProtectedRoute allowedRoles={['institution_admin']}><InstitutionAdminDashboard /></ProtectedRoute>
           } />
@@ -263,6 +263,7 @@ export const AppRouter = () => {
           <Route path="/teacher/theory-review" element={<ProtectedRoute allowedRoles={['teacher']}><TeacherTheoryReview /></ProtectedRoute>} />
           <Route path="/teacher/question-bank-form/:type?" element={<ProtectedRoute allowedRoles={['teacher']}><QuestionBankFormPage /></ProtectedRoute>} />
           
+          {/* Teacher Dashboard (Wildcard MUST be last) */}
           <Route path="/teacher/*" element={
             <ProtectedRoute allowedRoles={['teacher']}><TeacherDashboard /></ProtectedRoute>
           } />
@@ -311,7 +312,7 @@ export const AppRouter = () => {
             </div>
           } />
         </Routes>
-      </Router>
-    </AuthProvider>
+      </AuthProvider>
+    </Router>
   );
 };

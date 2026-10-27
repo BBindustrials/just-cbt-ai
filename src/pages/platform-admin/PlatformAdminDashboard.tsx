@@ -1,11 +1,9 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable react-hooks/immutability */
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, withTimeout } from '../../services/supabase/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { FormModal } from '../../components/common/FormModal';
+import { RichTextEditor } from '../../components/RichTextEditor';
 import './PlatformAdminDashboard.css';
 
 // ============================================
@@ -64,27 +62,42 @@ interface EffectiveStatusRow {
   days_remaining: number | null;
 }
 
+type AnnouncementCategory = 'update' | 'maintenance' | 'feature' | 'alert';
+type AnnouncementSection = 'general' | 'training' | 'maintenance' | 'billing' | 'feature' | 'alert';
+
 interface Announcement {
   id: string;
   title: string;
-  body: string;
-  category: 'update' | 'maintenance' | 'feature' | 'alert';
+  body: string | null;
+  body_html: string | null;
+  category: AnnouncementCategory;
+  section: AnnouncementSection;
+  is_pinned: boolean;
   created_at: string;
+  updated_at: string | null;
 }
 
-type Tab = 'overview' | 'institutions' | 'invite_links' | 'subscriptions' | 'announcements' | 'audit';
+interface AppVersionManifest {
+  latest_version: string;
+  min_supported_version: string;
+  download_url: string;
+  release_notes: string;
+}
+
+type Tab =
+  | 'overview'
+  | 'institutions'
+  | 'invite_links'
+  | 'subscriptions'
+  | 'announcements'
+  | 'audit'
+  | 'app_release';
 
 // ============================================
 // EFFECTIVE STATUS BADGE
 // ============================================
 
-const EffectiveStatusBadge = ({
-  status,
-  isActive,
-}: {
-  status: string;
-  isActive: boolean;
-}) => {
+const EffectiveStatusBadge = ({ status, isActive }: { status: string; isActive: boolean }) => {
   if (!isActive) {
     return <span className="status-badge status-disabled">🚫 DISABLED</span>;
   }
@@ -116,18 +129,16 @@ export const PlatformAdminDashboard = () => {
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
   const [loading, setLoading] = useState(true);
-  
+
   // Modals
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showInviteLinksModal, setShowInviteLinksModal] = useState(false);
   const [selectedInstitution, setSelectedInstitution] = useState<Institution | null>(null);
-  const [selectedInstitutionInvites, setSelectedInstitutionInvites] = useState<InviteLink[]>([]);
-  
+
   // Message
   const [message, setMessage] = useState<MessageWithLink | null>(null);
   const [messageTimeout, setMessageTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
-  // Form Loading
+  // Form Loading (used by credit modal)
   const [formLoading, setFormLoading] = useState(false);
 
   // Stats
@@ -161,9 +172,16 @@ export const PlatformAdminDashboard = () => {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [showAnnounceModal, setShowAnnounceModal] = useState(false);
   const [announceTitle, setAnnounceTitle] = useState('');
-  const [announceBody, setAnnounceBody] = useState('');
-  const [announceCategory, setAnnounceCategory] = useState<'update' | 'maintenance' | 'feature' | 'alert'>('update');
+  const [announceBodyHtml, setAnnounceBodyHtml] = useState('');
+  const [announceCategory, setAnnounceCategory] = useState<AnnouncementCategory>('update');
+  const [announceSection, setAnnounceSection] = useState<AnnouncementSection>('general');
+  const [announcePinned, setAnnouncePinned] = useState(false);
+  const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
   const [announceLoading, setAnnounceLoading] = useState(false);
+
+  // App Version
+  const [appVersion, setAppVersion] = useState<AppVersionManifest | null>(null);
+  const [appVersionLoading, setAppVersionLoading] = useState(false);
 
   // ============ LIFECYCLE ============
   useEffect(() => {
@@ -177,7 +195,15 @@ export const PlatformAdminDashboard = () => {
     if (institutions.length > 0) {
       loadInstitutionCredits();
     }
-  }, [institutions, selectedCreditInstitutionId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutions.length, selectedCreditInstitutionId]);
+
+  useEffect(() => {
+    if (activeTab === 'app_release' && !appVersion) {
+      loadAppVersion();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   // ============ LOADERS ============
 
@@ -186,7 +212,8 @@ export const PlatformAdminDashboard = () => {
     try {
       const { data, error } = await withTimeout(
         supabase.from('institutions').select('*').order('created_at', { ascending: false }),
-        15000, 'Load institutions'
+        15000,
+        'Load institutions',
       );
 
       if (error) {
@@ -208,7 +235,8 @@ export const PlatformAdminDashboard = () => {
     try {
       const { data, error } = await withTimeout(
         supabase.from('institution_effective_status').select('id, effective_status, days_remaining'),
-        15000, 'Load effective statuses'
+        15000,
+        'Load effective statuses',
       );
 
       if (error) {
@@ -234,7 +262,8 @@ export const PlatformAdminDashboard = () => {
     try {
       const { data, error } = await withTimeout(
         supabase.from('invite_links').select('*').order('created_at', { ascending: false }),
-        15000, 'Load invite links'
+        15000,
+        'Load invite links',
       );
 
       if (error) {
@@ -251,15 +280,18 @@ export const PlatformAdminDashboard = () => {
     try {
       const { data: instData } = await withTimeout(
         supabase.from('institutions').select('subscription_status, subscription_expires_at, is_active'),
-        15000, 'Load inst stats'
+        15000,
+        'Load inst stats',
       );
 
       const { data: profilesData } = await withTimeout(
         supabase.from('profiles').select('role').in('role', ['lecturer', 'teacher', 'student']),
-        15000, 'Load profile stats'
+        15000,
+        'Load profile stats',
       );
 
-      const lecturers = profilesData?.filter((p) => p.role === 'lecturer' || p.role === 'teacher').length || 0;
+      const lecturers =
+        profilesData?.filter((p) => p.role === 'lecturer' || p.role === 'teacher').length || 0;
       const students = profilesData?.filter((p) => p.role === 'student').length || 0;
 
       const now = Date.now();
@@ -270,13 +302,17 @@ export const PlatformAdminDashboard = () => {
         return new Date(i.subscription_expires_at).getTime() > now;
       };
 
-      const activeInst = instData?.filter((i) => i.subscription_status === 'active' && isLive(i)).length || 0;
-      const trialInst = instData?.filter((i) => i.subscription_status === 'trial' && isLive(i)).length || 0;
-      const expiredInst = instData?.filter((i) =>
-        ['trial', 'active'].includes(i.subscription_status) &&
-        i.subscription_expires_at &&
-        new Date(i.subscription_expires_at).getTime() <= now
-      ).length || 0;
+      const activeInst =
+        instData?.filter((i) => i.subscription_status === 'active' && isLive(i)).length || 0;
+      const trialInst =
+        instData?.filter((i) => i.subscription_status === 'trial' && isLive(i)).length || 0;
+      const expiredInst =
+        instData?.filter(
+          (i) =>
+            ['trial', 'active'].includes(i.subscription_status) &&
+            i.subscription_expires_at &&
+            new Date(i.subscription_expires_at).getTime() <= now,
+        ).length || 0;
 
       setStats({
         totalInstitutions: instData?.length || 0,
@@ -294,7 +330,9 @@ export const PlatformAdminDashboard = () => {
   const loadInstitutionCredits = async () => {
     setCreditLoading(true);
     try {
-      let query = supabase.from('credits').select('institution_id, balance, lifetime_used, lifetime_earned');
+      let query = supabase
+        .from('credits')
+        .select('institution_id, balance, lifetime_used, lifetime_earned');
       if (selectedCreditInstitutionId !== 'all') {
         query = query.eq('institution_id', selectedCreditInstitutionId);
       }
@@ -325,20 +363,46 @@ export const PlatformAdminDashboard = () => {
   const loadAnnouncements = async () => {
     try {
       const { data, error } = await withTimeout(
-        supabase.from('platform_announcements').select('*').order('created_at', { ascending: false }).limit(50),
-        15000, 'Load announcements'
+        supabase
+          .from('platform_announcements')
+          .select('*')
+          .order('is_pinned', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(100),
+        15000,
+        'Load announcements',
       );
       if (!error && data) {
-        setAnnouncements(data);
+        setAnnouncements(data as Announcement[]);
       }
     } catch (error) {
       console.error('Error loading announcements:', error);
     }
   };
 
+  const loadAppVersion = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('platform_settings')
+        .select('value')
+        .eq('key', 'app_version')
+        .single();
+      if (!error && data?.value) {
+        setAppVersion(data.value as AppVersionManifest);
+      }
+    } catch (err) {
+      console.warn('Could not load app version manifest:', err);
+    }
+  };
+
   // ============ MESSAGE HELPERS ============
 
-  const showMessage = (type: 'success' | 'error' | 'info', text: string, link?: string, linkLabel?: string) => {
+  const showMessage = (
+    type: 'success' | 'error' | 'info',
+    text: string,
+    link?: string,
+    linkLabel?: string,
+  ) => {
     if (messageTimeout) clearTimeout(messageTimeout);
     setMessage({ type, text, link, linkLabel });
     const duration = link ? 60000 : 30000;
@@ -362,17 +426,6 @@ export const PlatformAdminDashboard = () => {
     showMessage('success', '✅ Link copied to clipboard!');
   };
 
-  // ============ INVITE CODE ============
-
-  const generateInviteCode = (): string => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let code = '';
-    for (let i = 0; i < 8; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-  };
-
   // ============ TRIAL HANDLERS ============
 
   const openTrialModal = (institution: Institution, action: 'start' | 'extend' | 'cancel') => {
@@ -385,7 +438,6 @@ export const PlatformAdminDashboard = () => {
   const handleStartTrial = async () => {
     if (!trialInstitution) return;
     setTrialLoading(true);
-
     try {
       const { error } = await supabase.rpc('start_institution_trial', {
         p_institution_id: trialInstitution.id,
@@ -408,7 +460,6 @@ export const PlatformAdminDashboard = () => {
   const handleExtendSubscription = async () => {
     if (!trialInstitution) return;
     setTrialLoading(true);
-
     try {
       const { error } = await supabase.rpc('extend_institution_subscription', {
         p_institution_id: trialInstitution.id,
@@ -430,10 +481,14 @@ export const PlatformAdminDashboard = () => {
 
   const handleCancelSubscription = async () => {
     if (!trialInstitution) return;
-    if (!confirm(`Cancel subscription for "${trialInstitution.name}"?\n\nThe institution will lose access immediately.`)) return;
+    if (
+      !confirm(
+        `Cancel subscription for "${trialInstitution.name}"?\n\nThe institution will lose access immediately.`,
+      )
+    )
+      return;
 
     setTrialLoading(true);
-
     try {
       const { error } = await supabase.rpc('cancel_institution_subscription', {
         p_institution_id: trialInstitution.id,
@@ -459,18 +514,17 @@ export const PlatformAdminDashboard = () => {
       showMessage('error', 'Please select a specific institution to add credits to');
       return;
     }
-
     if (!manualCreditAmount || manualCreditAmount <= 0) {
       showMessage('error', 'Please enter a valid amount');
       return;
     }
 
+    setFormLoading(true);
     try {
       const { error } = await supabase.rpc('grant_institution_credits', {
         p_institution_id: selectedCreditInstitutionId,
         p_amount: manualCreditAmount,
       });
-
       if (error) throw error;
 
       showMessage('success', `✅ ${manualCreditAmount} credits added to the institution!`);
@@ -480,37 +534,84 @@ export const PlatformAdminDashboard = () => {
     } catch (err: any) {
       console.error('Error manually adding credits:', err);
       showMessage('error', err.message || 'Failed to add credits');
+    } finally {
+      setFormLoading(false);
     }
   };
 
   // ============ ANNOUNCEMENT HANDLERS ============
 
-  const handleSendAnnouncement = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!announceTitle.trim() || !announceBody.trim()) {
+  const openAnnounceModal = (existing?: Announcement) => {
+    if (existing) {
+      setEditingAnnouncementId(existing.id);
+      setAnnounceTitle(existing.title);
+      setAnnounceBodyHtml(existing.body_html || `<p>${existing.body ?? ''}</p>`);
+      setAnnounceCategory(existing.category);
+      setAnnounceSection(existing.section);
+      setAnnouncePinned(existing.is_pinned);
+    } else {
+      setEditingAnnouncementId(null);
+      setAnnounceTitle('');
+      setAnnounceBodyHtml('');
+      setAnnounceCategory('update');
+      setAnnounceSection('general');
+      setAnnouncePinned(false);
+    }
+    setShowAnnounceModal(true);
+  };
+
+  // NOTE: takes no args so it matches FormModal's onSave: () => void
+  const handleSendAnnouncement = async () => {
+    if (!announceTitle.trim() || !announceBodyHtml.trim()) {
       showMessage('error', 'Please provide both a title and a message body.');
       return;
     }
 
     setAnnounceLoading(true);
     try {
-      const { error } = await supabase.from('platform_announcements').insert({
+      // Derive plain text fallback from HTML for the legacy `body` column
+      const plain = announceBodyHtml
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const payload = {
         title: announceTitle.trim(),
-        body: announceBody.trim(),
+        body: plain,
+        body_html: announceBodyHtml,
         category: announceCategory,
-      });
+        section: announceSection,
+        is_pinned: announcePinned,
+        updated_at: new Date().toISOString(),
+        updated_by: user?.id ?? null,
+      };
+
+      const { error } = editingAnnouncementId
+        ? await supabase
+            .from('platform_announcements')
+            .update(payload)
+            .eq('id', editingAnnouncementId)
+        : await supabase.from('platform_announcements').insert(payload);
 
       if (error) throw error;
 
-      showMessage('success', '✅ Announcement broadcasted to all institutions!');
+      showMessage(
+        'success',
+        editingAnnouncementId
+          ? '✅ Announcement updated.'
+          : '✅ Announcement broadcasted to all institutions!',
+      );
       setShowAnnounceModal(false);
+      setEditingAnnouncementId(null);
       setAnnounceTitle('');
-      setAnnounceBody('');
+      setAnnounceBodyHtml('');
       setAnnounceCategory('update');
+      setAnnounceSection('general');
+      setAnnouncePinned(false);
       await loadAnnouncements();
     } catch (err: any) {
-      console.error('Error sending announcement:', err);
-      showMessage('error', err.message || 'Failed to send announcement');
+      console.error('Error saving announcement:', err);
+      showMessage('error', err.message || 'Failed to save announcement');
     } finally {
       setAnnounceLoading(false);
     }
@@ -519,22 +620,50 @@ export const PlatformAdminDashboard = () => {
   const handleDeleteAnnouncement = async (id: string) => {
     if (!confirm('Delete this announcement? It will disappear from all dashboards.')) return;
     try {
-      const { error } = await supabase.from('platform_announcements').delete().eq('id', id);
+      const { error } = await supabase
+        .from('platform_announcements')
+        .delete()
+        .eq('id', id);
       if (error) throw error;
       setAnnouncements((prev) => prev.filter((a) => a.id !== id));
       showMessage('success', 'Announcement deleted.');
-    } catch (err: any) {
+    } catch {
       showMessage('error', 'Failed to delete announcement.');
+    }
+  };
+
+  // ============ APP VERSION HANDLERS ============
+
+  const handleSaveAppVersion = async () => {
+    if (!appVersion) return;
+    setAppVersionLoading(true);
+    try {
+      const { error } = await supabase.from('platform_settings').upsert({
+        key: 'app_version',
+        value: appVersion,
+        updated_by: user?.id ?? null,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      showMessage('success', '✅ App version manifest updated.');
+    } catch (err: any) {
+      showMessage('error', err.message || 'Failed to save manifest');
+    } finally {
+      setAppVersionLoading(false);
     }
   };
 
   // ============ INSTITUTION ACTIONS ============
 
   const handleToggleStatus = async (institutionId: string, currentStatus: boolean) => {
-    if (!confirm(`Are you sure you want to ${currentStatus ? 'disable' : 'enable'} this institution?`)) return;
+    if (!confirm(`Are you sure you want to ${currentStatus ? 'disable' : 'enable'} this institution?`))
+      return;
 
     try {
-      const { error } = await supabase.from('institutions').update({ is_active: !currentStatus }).eq('id', institutionId);
+      const { error } = await supabase
+        .from('institutions')
+        .update({ is_active: !currentStatus })
+        .eq('id', institutionId);
       if (error) throw error;
 
       showMessage('success', `Institution ${currentStatus ? 'disabled' : 'enabled'}`);
@@ -546,7 +675,12 @@ export const PlatformAdminDashboard = () => {
   };
 
   const handleDeleteInstitution = async (institutionId: string) => {
-    if (!confirm('WARNING: This will delete ALL data for this institution. This action cannot be undone. Are you absolutely sure?')) return;
+    if (
+      !confirm(
+        'WARNING: This will delete ALL data for this institution. This action cannot be undone. Are you absolutely sure?',
+      )
+    )
+      return;
 
     try {
       const { error } = await supabase.from('institutions').delete().eq('id', institutionId);
@@ -564,20 +698,29 @@ export const PlatformAdminDashboard = () => {
 
   const getInviteStatusBadgeClass = (status: string) => {
     switch (status) {
-      case 'active': return 'status-active';
-      case 'used': return 'status-inactive';
-      case 'expired': return 'status-expired';
-      default: return 'status-inactive';
+      case 'active':
+        return 'status-active';
+      case 'used':
+        return 'status-inactive';
+      case 'expired':
+        return 'status-expired';
+      default:
+        return 'status-inactive';
     }
   };
 
   const getInstitutionTypeLabel = (type: string) => {
     switch (type) {
-      case 'secondary': return '🏫 Secondary School';
-      case 'university': return '🎓 University';
-      case 'polytechnic': return '🔧 Polytechnic';
-      case 'college': return '📚 College';
-      default: return type;
+      case 'secondary':
+        return '🏫 Secondary School';
+      case 'university':
+        return '🎓 University';
+      case 'polytechnic':
+        return '🔧 Polytechnic';
+      case 'college':
+        return '📚 College';
+      default:
+        return type;
     }
   };
 
@@ -616,6 +759,7 @@ export const PlatformAdminDashboard = () => {
       label: 'System',
       tabs: [
         { id: 'audit', label: 'Audit Logs', icon: '📋' },
+        { id: 'app_release', label: 'App Releases', icon: '📱' },
       ],
     },
   ];
@@ -628,7 +772,9 @@ export const PlatformAdminDashboard = () => {
       {/* ================= HEADER ================= */}
       <header className="dashboard-header">
         <div className="dashboard-header-left">
-          <button className="icon-btn" onClick={() => setSidebarOpen((o) => !o)}>☰</button>
+          <button className="icon-btn" onClick={() => setSidebarOpen((o) => !o)}>
+            ☰
+          </button>
           <div className="platform-logo-placeholder">🛡️</div>
           <div className="header-text">
             <h1>JustCBT Platform Control</h1>
@@ -638,10 +784,13 @@ export const PlatformAdminDashboard = () => {
         <div className="dashboard-header-right">
           <div className="user-info">
             <span className="user-name">
-              👤 {user?.user_metadata?.first_name || user?.email} {user?.user_metadata?.last_name || ''}
+              👤 {user?.user_metadata?.first_name || user?.email}{' '}
+              {user?.user_metadata?.last_name || ''}
             </span>
             <span className="role-badge">Platform Admin</span>
-            <button onClick={signOut} className="logout-btn">🚪 Logout</button>
+            <button onClick={signOut} className="logout-btn">
+              🚪 Logout
+            </button>
           </div>
         </div>
       </header>
@@ -692,11 +841,13 @@ export const PlatformAdminDashboard = () => {
                   </div>
                 )}
               </div>
-              <button className="alert-close" onClick={clearMessage}>✕</button>
+              <button className="alert-close" onClick={clearMessage}>
+                ✕
+              </button>
             </div>
           )}
 
-          {/* SUBPAGE HEADER (if not overview) */}
+          {/* SUBPAGE HEADER */}
           {activeTab !== 'overview' && (
             <div className="subpage-header">
               <button className="subpage-back" onClick={() => setActiveTab('overview')}>
@@ -751,13 +902,19 @@ export const PlatformAdminDashboard = () => {
                 <div className="overview-grid">
                   <div className="info-card">
                     <h4>🚀 Onboard</h4>
-                    <button className="btn-primary" onClick={() => navigate('/platform-admin/institutions/create')}>
+                    <button
+                      className="btn-primary"
+                      onClick={() => navigate('/platform-admin/institutions/create')}
+                    >
                       🏛️ Create Institution
                     </button>
-                    <button className="btn-primary" onClick={() => setActiveTab('announcements')}>
+                    <button className="btn-primary" onClick={() => openAnnounceModal()}>
                       📢 Broadcast Message
                     </button>
-                    <button className="btn-primary" onClick={() => setActiveTab('subscriptions')}>
+                    <button
+                      className="btn-primary"
+                      onClick={() => setActiveTab('subscriptions')}
+                    >
                       💳 Grant AI Credits
                     </button>
                   </div>
@@ -780,14 +937,15 @@ export const PlatformAdminDashboard = () => {
             <div className="dashboard-section">
               <div className="section-header-actions">
                 <h2>📢 Platform Announcements</h2>
-                <button className="btn-primary" onClick={() => setShowAnnounceModal(true)}>
+                <button className="btn-primary" onClick={() => openAnnounceModal()}>
                   + New Announcement
                 </button>
               </div>
               <p className="text-muted" style={{ marginBottom: 16 }}>
-                Messages sent here will instantly appear on the notification bells of every Teacher, Institution Admin, and Student across the platform.
+                Messages sent here appear instantly on the notification bells of every Teacher,
+                Institution Admin, and Student. Use sections to keep the feed organized.
               </p>
-              
+
               {announcements.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-state-icon">📢</div>
@@ -799,7 +957,9 @@ export const PlatformAdminDashboard = () => {
                     <thead>
                       <tr>
                         <th>Title</th>
+                        <th>Section</th>
                         <th>Category</th>
+                        <th>Pinned</th>
                         <th>Sent</th>
                         <th>Actions</th>
                       </tr>
@@ -809,24 +969,46 @@ export const PlatformAdminDashboard = () => {
                         <tr key={a.id}>
                           <td>
                             <strong>{a.title}</strong>
-                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                              {a.body.length > 80 ? `${a.body.substring(0, 80)}...` : a.body}
-                            </div>
                           </td>
                           <td>
-                            <span className={`badge badge-${
-                              a.category === 'maintenance' ? 'warning' : 
-                              a.category === 'alert' ? 'danger' : 
-                              a.category === 'feature' ? 'info' : 'success'
-                            }`}>
+                            <span className="badge badge-info">
+                              {a.section.toUpperCase()}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge badge-${
+                                a.category === 'maintenance'
+                                  ? 'warning'
+                                  : a.category === 'alert'
+                                  ? 'danger'
+                                  : a.category === 'feature'
+                                  ? 'info'
+                                  : 'success'
+                              }`}
+                            >
                               {a.category.toUpperCase()}
                             </span>
                           </td>
+                          <td>{a.is_pinned ? '📌' : '—'}</td>
                           <td>{formatDate(a.created_at)}</td>
                           <td>
-                            <button className="action-btn delete" onClick={() => handleDeleteAnnouncement(a.id)}>
-                              🗑️
-                            </button>
+                            <div className="action-buttons">
+                              <button
+                                className="action-btn"
+                                title="Edit"
+                                onClick={() => openAnnounceModal(a)}
+                              >
+                                ✏️
+                              </button>
+                              <button
+                                className="action-btn delete"
+                                title="Delete"
+                                onClick={() => handleDeleteAnnouncement(a.id)}
+                              >
+                                🗑️
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -842,13 +1024,18 @@ export const PlatformAdminDashboard = () => {
             <div className="dashboard-section">
               <div className="section-header-actions">
                 <h2>🏛️ All Institutions</h2>
-                <button className="btn-primary" onClick={() => navigate('/platform-admin/institutions/create')}>
+                <button
+                  className="btn-primary"
+                  onClick={() => navigate('/platform-admin/institutions/create')}
+                >
                   + Create Institution
                 </button>
               </div>
 
               {loading ? (
-                <div className="loading-spinner"><div className="spinner"></div></div>
+                <div className="loading-spinner">
+                  <div className="spinner"></div>
+                </div>
               ) : institutions.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-state-icon">🏛️</div>
@@ -873,7 +1060,7 @@ export const PlatformAdminDashboard = () => {
                         const eff = effectiveStatuses[inst.id];
                         const effectiveStatus = eff?.effective_status ?? inst.subscription_status;
                         const daysLeft = eff?.days_remaining ?? null;
-                        
+
                         return (
                           <tr key={inst.id}>
                             <td className="institution-name">
@@ -884,13 +1071,22 @@ export const PlatformAdminDashboard = () => {
                             </td>
                             <td>{getInstitutionTypeLabel(inst.type)}</td>
                             <td>
-                              <EffectiveStatusBadge status={effectiveStatus} isActive={inst.is_active} />
+                              <EffectiveStatusBadge
+                                status={effectiveStatus}
+                                isActive={inst.is_active}
+                              />
                             </td>
                             <td>
                               {daysLeft != null ? (
-                                <span className={`days-remaining ${
-                                  daysLeft <= 3 ? 'days-critical' : daysLeft <= 7 ? 'days-warning' : ''
-                                }`}>
+                                <span
+                                  className={`days-remaining ${
+                                    daysLeft <= 3
+                                      ? 'days-critical'
+                                      : daysLeft <= 7
+                                      ? 'days-warning'
+                                      : ''
+                                  }`}
+                                >
                                   {daysLeft} {daysLeft === 1 ? 'day' : 'days'}
                                 </span>
                               ) : (
@@ -904,23 +1100,59 @@ export const PlatformAdminDashboard = () => {
                             <td>
                               <div className="action-buttons">
                                 {['trial', 'active'].includes(inst.subscription_status) && (
-                                  <button className="action-btn extend" title="Extend" onClick={() => openTrialModal(inst, 'extend')}>⏱️</button>
+                                  <button
+                                    className="action-btn extend"
+                                    title="Extend"
+                                    onClick={() => openTrialModal(inst, 'extend')}
+                                  >
+                                    ⏱️
+                                  </button>
                                 )}
-                                {!inst.subscription_status || inst.subscription_status === 'inactive' ? (
-                                  <button className="action-btn trial" title="Start Trial" onClick={() => openTrialModal(inst, 'start')}>🎁</button>
+                                {!inst.subscription_status ||
+                                inst.subscription_status === 'inactive' ? (
+                                  <button
+                                    className="action-btn trial"
+                                    title="Start Trial"
+                                    onClick={() => openTrialModal(inst, 'start')}
+                                  >
+                                    🎁
+                                  </button>
                                 ) : null}
                                 {['trial', 'active'].includes(inst.subscription_status) && (
-                                  <button className="action-btn cancel" title="Cancel" onClick={() => openTrialModal(inst, 'cancel')}>🚫</button>
+                                  <button
+                                    className="action-btn cancel"
+                                    title="Cancel"
+                                    onClick={() => openTrialModal(inst, 'cancel')}
+                                  >
+                                    🚫
+                                  </button>
                                 )}
-                                <button className="action-btn" title="Edit" onClick={() => { setSelectedInstitution(inst); setShowEditModal(true); }}>✏️</button>
                                 <button
-                                  className={`action-btn ${inst.is_active ? 'suspend' : 'activate'}`}
+                                  className="action-btn"
+                                  title="Edit"
+                                  onClick={() => {
+                                    setSelectedInstitution(inst);
+                                    setShowEditModal(true);
+                                  }}
+                                >
+                                  ✏️
+                                </button>
+                                <button
+                                  className={`action-btn ${
+                                    inst.is_active ? 'suspend' : 'activate'
+                                  }`}
                                   title={inst.is_active ? 'Disable' : 'Enable'}
                                   onClick={() => handleToggleStatus(inst.id, inst.is_active)}
                                 >
                                   {inst.is_active ? '⏸️' : '▶️'}
                                 </button>
-                                <button className="action-btn delete" title="Delete" onClick={() => handleDeleteInstitution(inst.id)}>🗑️</button>
+                                <button
+                                  className="action-btn delete"
+                                  title="Delete"
+                                  onClick={() => handleDeleteInstitution(inst.id)}
+                                >
+                                  🗑️
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -943,7 +1175,10 @@ export const PlatformAdminDashboard = () => {
               {inviteLinks.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-state-icon">🔗</div>
-                  <p>No invite links generated yet. Create an institution to generate an invite link.</p>
+                  <p>
+                    No invite links generated yet. Create an institution to generate an invite
+                    link.
+                  </p>
                 </div>
               ) : (
                 <div className="table-container">
@@ -960,16 +1195,24 @@ export const PlatformAdminDashboard = () => {
                     </thead>
                     <tbody>
                       {inviteLinks.map((link) => {
-                        const institution = institutions.find((i) => i.id === link.institution_id);
+                        const institution = institutions.find(
+                          (i) => i.id === link.institution_id,
+                        );
                         const fullLink = `${window.location.origin}/accept-invitation?token=${link.invite_code}`;
                         return (
                           <tr key={link.id}>
                             <td>
                               <strong>{institution?.name || 'Unknown'}</strong>
                             </td>
-                            <td><code className="invite-code">{link.invite_code}</code></td>
                             <td>
-                              <span className={`status-badge ${getInviteStatusBadgeClass(link.status)}`}>
+                              <code className="invite-code">{link.invite_code}</code>
+                            </td>
+                            <td>
+                              <span
+                                className={`status-badge ${getInviteStatusBadgeClass(
+                                  link.status,
+                                )}`}
+                              >
                                 {link.status.toUpperCase()}
                               </span>
                             </td>
@@ -978,9 +1221,16 @@ export const PlatformAdminDashboard = () => {
                             <td>
                               <div className="action-buttons">
                                 {link.status === 'active' && (
-                                  <button className="action-btn" onClick={() => copyToClipboard(fullLink)}>📋</button>
+                                  <button
+                                    className="action-btn"
+                                    onClick={() => copyToClipboard(fullLink)}
+                                  >
+                                    📋
+                                  </button>
                                 )}
-                                {link.status !== 'active' && <span className="text-muted">—</span>}
+                                {link.status !== 'active' && (
+                                  <span className="text-muted">—</span>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -998,7 +1248,10 @@ export const PlatformAdminDashboard = () => {
             <div className="dashboard-section">
               <div className="section-header-actions">
                 <h2>💳 AI Credit Usage & Manual Grants</h2>
-                <button className="btn-primary" onClick={() => setShowManualCreditModal(true)}>
+                <button
+                  className="btn-primary"
+                  onClick={() => setShowManualCreditModal(true)}
+                >
                   + Manually Add Credits
                 </button>
               </div>
@@ -1011,10 +1264,16 @@ export const PlatformAdminDashboard = () => {
                 >
                   <option value="all">All Institutions</option>
                   {institutions.map((inst) => (
-                    <option key={inst.id} value={inst.id}>{inst.name}</option>
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name}
+                    </option>
                   ))}
                 </select>
-                <button className="btn-secondary" onClick={loadInstitutionCredits} disabled={creditLoading}>
+                <button
+                  className="btn-secondary"
+                  onClick={loadInstitutionCredits}
+                  disabled={creditLoading}
+                >
                   {creditLoading ? '⏳ Loading...' : '🔄 Refresh'}
                 </button>
               </div>
@@ -1039,14 +1298,25 @@ export const PlatformAdminDashboard = () => {
                     <tbody>
                       {institutionCredits.map((ic) => (
                         <tr key={ic.institution_id}>
-                          <td><strong>{ic.institution_name}</strong></td>
-                          <td><span className="limit-badge">🪙 {ic.balance}</span></td>
-                          <td><span className="limit-badge">📉 {ic.lifetime_used}</span></td>
-                          <td><span className="limit-badge">📈 {ic.lifetime_earned}</span></td>
+                          <td>
+                            <strong>{ic.institution_name}</strong>
+                          </td>
+                          <td>
+                            <span className="limit-badge">🪙 {ic.balance}</span>
+                          </td>
+                          <td>
+                            <span className="limit-badge">📉 {ic.lifetime_used}</span>
+                          </td>
+                          <td>
+                            <span className="limit-badge">📈 {ic.lifetime_earned}</span>
+                          </td>
                           <td>
                             <button
                               className="action-btn"
-                              onClick={() => { setSelectedCreditInstitutionId(ic.institution_id); setShowManualCreditModal(true); }}
+                              onClick={() => {
+                                setSelectedCreditInstitutionId(ic.institution_id);
+                                setShowManualCreditModal(true);
+                              }}
                             >
                               ➕
                             </button>
@@ -1073,6 +1343,90 @@ export const PlatformAdminDashboard = () => {
             </div>
           )}
 
+          {/* ================= APP RELEASES ================= */}
+          {activeTab === 'app_release' && (
+            <div className="dashboard-section">
+              <div className="section-header-actions">
+                <h2>📱 App Version Control</h2>
+              </div>
+              <p className="text-muted" style={{ marginBottom: 16 }}>
+                Updates the version manifest that mobile clients read on every launch. Users below{' '}
+                <code>min_supported_version</code> are force-blocked until they update. Others see
+                a dismissible banner.
+              </p>
+
+              {!appVersion ? (
+                <div className="loading-spinner">
+                  <div className="spinner" />
+                </div>
+              ) : (
+                <>
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label>Latest Version</label>
+                      <input
+                        value={appVersion.latest_version ?? ''}
+                        onChange={(e) =>
+                          setAppVersion({ ...appVersion, latest_version: e.target.value })
+                        }
+                        placeholder="1.1"
+                      />
+                      <small className="form-hint">
+                        Must match <code>versionName</code> in android/app/build.gradle.
+                      </small>
+                    </div>
+                    <div className="form-group">
+                      <label>Minimum Supported Version</label>
+                      <input
+                        value={appVersion.min_supported_version ?? ''}
+                        onChange={(e) =>
+                          setAppVersion({
+                            ...appVersion,
+                            min_supported_version: e.target.value,
+                          })
+                        }
+                        placeholder="1.0"
+                      />
+                      <small className="form-hint">
+                        Users below this are force-blocked until they update.
+                      </small>
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Download URL (APKPure)</label>
+                    <input
+                      value={appVersion.download_url ?? ''}
+                      onChange={(e) =>
+                        setAppVersion({ ...appVersion, download_url: e.target.value })
+                      }
+                      placeholder="https://apkpure.com/justcbt/com.justcbt.app"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Release Notes</label>
+                    <textarea
+                      rows={4}
+                      value={appVersion.release_notes ?? ''}
+                      onChange={(e) =>
+                        setAppVersion({ ...appVersion, release_notes: e.target.value })
+                      }
+                      placeholder="• Fixed X&#10;• Added Y"
+                    />
+                  </div>
+
+                  <button
+                    className="btn-primary"
+                    onClick={handleSaveAppVersion}
+                    disabled={appVersionLoading}
+                  >
+                    {appVersionLoading ? '⏳ Saving…' : '💾 Save Manifest'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </main>
       </div>
 
@@ -1084,13 +1438,22 @@ export const PlatformAdminDashboard = () => {
       <FormModal
         isOpen={showAnnounceModal}
         onClose={() => setShowAnnounceModal(false)}
-        title="📢 Broadcast Announcement"
-        onSave={handleSendAnnouncement}
-        onSaveLabel="Send to All Institutions"
+        title={
+          editingAnnouncementId ? '✏️ Edit Announcement' : '📢 Broadcast Announcement'
+        }
+        onSave={() => handleSendAnnouncement()}
+        onSaveLabel={
+          editingAnnouncementId ? 'Save Changes' : 'Send to All Institutions'
+        }
         saveLoading={announceLoading}
-        size="md"
+        size="lg"
       >
-        <form onSubmit={handleSendAnnouncement}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendAnnouncement();
+          }}
+        >
           <div className="form-group">
             <label>Title *</label>
             <input
@@ -1101,26 +1464,65 @@ export const PlatformAdminDashboard = () => {
               required
             />
           </div>
-          <div className="form-group">
-            <label>Category *</label>
-            <select
-              value={announceCategory}
-              onChange={(e) => setAnnounceCategory(e.target.value as any)}
-            >
-              <option value="update">📢 General Update</option>
-              <option value="feature">✨ New Feature</option>
-              <option value="maintenance">🛠️ Maintenance Notice</option>
-              <option value="alert">⚠️ Critical Alert</option>
-            </select>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label>Section *</label>
+              <select
+                value={announceSection}
+                onChange={(e) =>
+                  setAnnounceSection(e.target.value as AnnouncementSection)
+                }
+              >
+                <option value="general">📢 General</option>
+                <option value="training">🎓 Teacher Training</option>
+                <option value="maintenance">🛠️ Maintenance</option>
+                <option value="billing">💳 Billing & Credits</option>
+                <option value="feature">✨ New Feature</option>
+                <option value="alert">⚠️ Critical Alert</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label>Category *</label>
+              <select
+                value={announceCategory}
+                onChange={(e) =>
+                  setAnnounceCategory(e.target.value as AnnouncementCategory)
+                }
+              >
+                <option value="update">📢 General Update</option>
+                <option value="feature">✨ New Feature</option>
+                <option value="maintenance">🛠️ Maintenance Notice</option>
+                <option value="alert">⚠️ Critical Alert</option>
+              </select>
+            </div>
           </div>
+
+          <div className="form-group">
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={announcePinned}
+                onChange={(e) => setAnnouncePinned(e.target.checked)}
+              />
+              📌 Pin to top of section
+            </label>
+          </div>
+
           <div className="form-group">
             <label>Message Body *</label>
-            <textarea
-              placeholder="Write your message here..."
-              value={announceBody}
-              onChange={(e) => setAnnounceBody(e.target.value)}
-              rows={5}
-              required
+            <RichTextEditor
+              value={announceBodyHtml}
+              onChange={setAnnounceBodyHtml}
+              placeholder="Write your announcement… (bold, italic, underline, lists supported)"
             />
           </div>
         </form>
@@ -1142,10 +1544,14 @@ export const PlatformAdminDashboard = () => {
               defaultValue={selectedInstitution?.subscription_status || 'inactive'}
               onChange={(e) => {
                 if (selectedInstitution) {
-                  supabase.from('institutions').update({ subscription_status: e.target.value }).eq('id', selectedInstitution.id).then(() => {
-                    loadInstitutions();
-                    loadEffectiveStatuses();
-                  });
+                  supabase
+                    .from('institutions')
+                    .update({ subscription_status: e.target.value })
+                    .eq('id', selectedInstitution.id)
+                    .then(() => {
+                      loadInstitutions();
+                      loadEffectiveStatuses();
+                    });
                 }
               }}
             >
@@ -1164,7 +1570,11 @@ export const PlatformAdminDashboard = () => {
                 defaultValue={selectedInstitution?.max_lecturers || 50}
                 onChange={(e) => {
                   if (selectedInstitution) {
-                    supabase.from('institutions').update({ max_lecturers: parseInt(e.target.value) }).eq('id', selectedInstitution.id).then(() => loadInstitutions());
+                    supabase
+                      .from('institutions')
+                      .update({ max_lecturers: parseInt(e.target.value) })
+                      .eq('id', selectedInstitution.id)
+                      .then(() => loadInstitutions());
                   }
                 }}
               />
@@ -1176,7 +1586,11 @@ export const PlatformAdminDashboard = () => {
                 defaultValue={selectedInstitution?.max_students || 1000}
                 onChange={(e) => {
                   if (selectedInstitution) {
-                    supabase.from('institutions').update({ max_students: parseInt(e.target.value) }).eq('id', selectedInstitution.id).then(() => loadInstitutions());
+                    supabase
+                      .from('institutions')
+                      .update({ max_students: parseInt(e.target.value) })
+                      .eq('id', selectedInstitution.id)
+                      .then(() => loadInstitutions());
                   }
                 }}
               />
@@ -1190,7 +1604,7 @@ export const PlatformAdminDashboard = () => {
         isOpen={showManualCreditModal}
         onClose={() => setShowManualCreditModal(false)}
         title="➕ Manually Add AI Credits"
-        onSave={handleManualCreditAdd}
+        onSave={() => handleManualCreditAdd()}
         onSaveLabel="Add Credits"
         saveLoading={formLoading}
         size="md"
@@ -1204,7 +1618,9 @@ export const PlatformAdminDashboard = () => {
           >
             <option value="">Select an institution...</option>
             {institutions.map((inst) => (
-              <option key={inst.id} value={inst.id}>{inst.name}</option>
+              <option key={inst.id} value={inst.id}>
+                {inst.name}
+              </option>
             ))}
           </select>
         </div>
@@ -1218,7 +1634,9 @@ export const PlatformAdminDashboard = () => {
             onChange={(e) => setManualCreditAmount(parseInt(e.target.value) || 0)}
             required
           />
-          <small className="form-hint">This bypasses the paywall and directly adds credits.</small>
+          <small className="form-hint">
+            This bypasses the paywall and directly adds credits.
+          </small>
         </div>
       </FormModal>
 
@@ -1227,19 +1645,25 @@ export const PlatformAdminDashboard = () => {
         isOpen={showTrialModal}
         onClose={() => setShowTrialModal(false)}
         title={
-          trialAction === 'start' ? `🎁 Start Free Trial — ${trialInstitution?.name}` :
-          trialAction === 'extend' ? `⏱️ Extend Subscription — ${trialInstitution?.name}` :
-          `🚫 Cancel Subscription — ${trialInstitution?.name}`
+          trialAction === 'start'
+            ? `🎁 Start Free Trial — ${trialInstitution?.name}`
+            : trialAction === 'extend'
+            ? `⏱️ Extend Subscription — ${trialInstitution?.name}`
+            : `🚫 Cancel Subscription — ${trialInstitution?.name}`
         }
         onSave={
-          trialAction === 'start' ? handleStartTrial :
-          trialAction === 'extend' ? handleExtendSubscription :
-          handleCancelSubscription
+          trialAction === 'start'
+            ? handleStartTrial
+            : trialAction === 'extend'
+            ? handleExtendSubscription
+            : handleCancelSubscription
         }
         onSaveLabel={
-          trialAction === 'start' ? `Start ${trialDays}-Day Trial` :
-          trialAction === 'extend' ? `Extend by ${trialDays} days` :
-          'Cancel Subscription'
+          trialAction === 'start'
+            ? `Start ${trialDays}-Day Trial`
+            : trialAction === 'extend'
+            ? `Extend by ${trialDays} days`
+            : 'Cancel Subscription'
         }
         saveLoading={trialLoading}
         size="md"
@@ -1262,7 +1686,6 @@ export const PlatformAdminDashboard = () => {
           </div>
         )}
       </FormModal>
-
     </div>
   );
 };

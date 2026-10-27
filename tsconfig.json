@@ -21,6 +21,8 @@
       "@/*": ["src/*"]
     }
   },
+
   "include": ["src", "src/pages/institution-admin"],
+  "exclude": ["supabase/functions"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

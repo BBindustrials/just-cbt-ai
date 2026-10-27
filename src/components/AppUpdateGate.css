@@ -1,0 +1,99 @@
+.update-gate {
+    position: fixed;
+    inset: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 9999;
+  }
+  
+  .update-card {
+    max-width: 420px;
+    width: 100%;
+    background: #1e293b;
+    border-radius: 16px;
+    padding: 32px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+  }
+  
+  .update-icon {
+    font-size: 56px;
+    margin-bottom: 12px;
+  }
+  
+  .update-card h1 {
+    font-size: 22px;
+    margin: 0 0 12px;
+  }
+  
+  .update-card p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #cbd5e1;
+    margin-bottom: 16px;
+  }
+  
+  .update-notes {
+    background: #0f172a;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 12px;
+    color: #94a3b8;
+    text-align: left;
+    white-space: pre-wrap;
+    margin-bottom: 20px;
+    max-height: 160px;
+    overflow: auto;
+  }
+  
+  .update-card .btn-primary {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  
+  .update-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(90deg, #6366f1, #8b5cf6);
+    color: #fff;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    z-index: 10000;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  }
+  
+  .update-banner span {
+    flex: 1;
+  }
+  
+  .update-banner button {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  
+  .update-banner-close {
+    padding: 4px 8px !important;
+  }
+  
+  /* Push app content down when banner is visible */
+  body:has(.update-banner) .platform-admin-dashboard,
+  body:has(.update-banner) .dashboard-shell {
+    padding-top: 44px;
+  }

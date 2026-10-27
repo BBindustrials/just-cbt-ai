@@ -1,0 +1,65 @@
+.rte-wrapper {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+  }
+  
+  .rte-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+  
+  .rte-toolbar button {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: #334155;
+  }
+  
+  .rte-toolbar button:hover {
+    background: #e2e8f0;
+  }
+  
+  .rte-toolbar button.active {
+    background: #6366f1;
+    color: #fff;
+  }
+  
+  .rte-toolbar select {
+    font-size: 12px;
+    padding: 3px 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #fff;
+  }
+  
+  .rte-divider {
+    width: 1px;
+    height: 20px;
+    background: #cbd5e1;
+    margin: 0 4px;
+  }
+  
+  .rte-content {
+    min-height: 160px;
+    padding: 12px 14px;
+    font-size: 14px;
+    outline: none;
+  }
+  
+  .rte-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    pointer-events: none;
+    float: left;
+    height: 0;
+  }

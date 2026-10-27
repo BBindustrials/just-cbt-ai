@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DOMPurify from 'dompurify';
 import { supabase, supabaseAdmin } from '../../services/supabase/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { StudentCredentials } from './StudentCredentials';
@@ -192,7 +193,6 @@ interface ClassTeacher {
   teacher_id: string;
   academic_session_id: string | null;
   assigned_at: string;
-  // joined
   teacher_name?: string;
   class_name?: string;
 }
@@ -260,13 +260,25 @@ interface AttendanceToast {
   minutes_late: number;
 }
 
+type AnnouncementCategory = 'update' | 'maintenance' | 'feature' | 'alert';
+type AnnouncementSection =
+  | 'general'
+  | 'training'
+  | 'maintenance'
+  | 'billing'
+  | 'feature'
+  | 'alert';
+
 interface PlatformAnnouncement {
   id: string;
   title: string;
-  body: string;
+  body: string | null;
+  body_html: string | null;
+  section: AnnouncementSection;
+  is_pinned: boolean;
   created_at: string;
   is_read?: boolean;
-  category?: 'update' | 'maintenance' | 'feature' | 'alert';
+  category?: AnnouncementCategory;
 }
 
 interface ArchivedResult {
@@ -293,6 +305,134 @@ type Tab =
   | 'fees'
   | 'id-cards'
   | 'class-teachers';
+
+// ============================================
+// ANNOUNCEMENT GROUP CONFIG
+// ============================================
+const SECTION_META: Record<AnnouncementSection, { label: string; icon: string }> = {
+  alert:       { label: 'Critical Alerts',   icon: '⚠️' },
+  training:    { label: 'Teacher Training',  icon: '🎓' },
+  feature:     { label: 'New Features',      icon: '✨' },
+  billing:     { label: 'Billing & Credits', icon: '💳' },
+  maintenance: { label: 'Maintenance',       icon: '🛠️' },
+  general:     { label: 'General',           icon: '📢' },
+};
+
+const SECTION_ORDER: AnnouncementSection[] = [
+  'alert',
+  'training',
+  'feature',
+  'billing',
+  'maintenance',
+  'general',
+];
+
+// ============================================
+// GROUPED ANNOUNCEMENTS (institution admin view)
+// ============================================
+const AnnouncementGroups = ({
+  announcements,
+  onMarkRead,
+}: {
+  announcements: PlatformAnnouncement[];
+  onMarkRead: (id: string) => void;
+}) => {
+  // Group by section
+  const grouped = announcements.reduce<Record<string, PlatformAnnouncement[]>>(
+    (acc, a) => {
+      const key = a.section || 'general';
+      (acc[key] ||= []).push(a);
+      return acc;
+    },
+    {},
+  );
+
+  // Pinned first within each group, then newest first
+  Object.keys(grouped).forEach((key) => {
+    grouped[key].sort((a, b) => {
+      if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  });
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggle = (id: string) =>
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  return (
+    <div className="ann-groups">
+      {SECTION_ORDER.filter((s) => grouped[s]?.length).map((section) => {
+        const meta = SECTION_META[section];
+        const items = grouped[section];
+        const hasUnread = items.some((a) => !a.is_read);
+
+        return (
+          <section key={section} className="ann-group">
+            <header className="ann-group-header">
+              <span className="ann-group-icon">{meta.icon}</span>
+              <h3>{meta.label}</h3>
+              <span className="ann-group-count">{items.length}</span>
+              {hasUnread && <span className="ann-group-unread-dot" />}
+            </header>
+
+            <div className="ann-group-list">
+              {items.map((a) => {
+                const isOpen = expanded[a.id] ?? false;
+                const rawHtml =
+                  a.body_html ||
+                  `<p>${(a.body || '').replace(/\n/g, '</p><p>')}</p>`;
+                const safeHtml = DOMPurify.sanitize(rawHtml);
+
+                return (
+                  <article
+                    key={a.id}
+                    className={`ann-item ${a.is_read ? '' : 'unread'} ${
+                      a.is_pinned ? 'pinned' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="ann-item-header"
+                      onClick={() => {
+                        toggle(a.id);
+                        if (!a.is_read) onMarkRead(a.id);
+                      }}
+                      aria-expanded={isOpen}
+                    >
+                      {a.is_pinned && (
+                        <span className="ann-pin-badge" title="Pinned">
+                          📌
+                        </span>
+                      )}
+                      <span className="ann-item-title">{a.title}</span>
+                      {!a.is_read && <span className="ann-new-dot" />}
+                      <span className="ann-item-date">
+                        {new Date(a.created_at).toLocaleDateString('en-NG', {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                      <span className={`ann-chevron ${isOpen ? 'open' : ''}`}>
+                        ▾
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        className="ann-item-body"
+                        dangerouslySetInnerHTML={{ __html: safeHtml }}
+                      />
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+};
 
 // ============================================
 // COMPONENT
@@ -425,8 +565,6 @@ export const InstitutionAdminDashboard = () => {
 
   // ---- Fees ----
   const [latestFees, setLatestFees] = useState<Record<string, FeeRecord>>({});
-
-
 
   const navigateToForm = (type: string) => {
     navigate(`/institution-admin/forms/${type}`);
@@ -590,20 +728,21 @@ export const InstitutionAdminDashboard = () => {
         console.error('Error loading school settings:', error);
       }
     },
-    [institution?.name]
+    [institution?.name],
   );
 
   // ============================================
-  // ANNOUNCEMENTS
+  // ANNOUNCEMENTS (rich text + sections + pinning)
   // ============================================
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementsLoading(true);
     try {
       const { data, error } = await supabase
         .from('platform_announcements')
-        .select('id, title, body, created_at, category')
+        .select('id, title, body, body_html, section, is_pinned, created_at, category')
+        .order('is_pinned', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(100);
 
       if (error) {
         setAnnouncements([
@@ -611,6 +750,10 @@ export const InstitutionAdminDashboard = () => {
             id: 'welcome',
             title: '👋 Welcome to JustCBT',
             body: 'Platform updates, new features, and maintenance notices will appear here.',
+            body_html:
+              '<p>Platform updates, new features, and maintenance notices will appear here.</p>',
+            section: 'general',
+            is_pinned: false,
             created_at: new Date().toISOString(),
             is_read: false,
             category: 'update',
@@ -620,10 +763,15 @@ export const InstitutionAdminDashboard = () => {
       }
 
       const readIds: string[] = JSON.parse(
-        localStorage.getItem('justcbt_read_announcements') || '[]'
+        localStorage.getItem('justcbt_read_announcements') || '[]',
       );
       setAnnouncements(
-        (data || []).map((a: any) => ({ ...a, is_read: readIds.includes(a.id) }))
+        (data || []).map((a: any) => ({
+          ...a,
+          section: (a.section ?? 'general') as AnnouncementSection,
+          is_pinned: a.is_pinned ?? false,
+          is_read: readIds.includes(a.id),
+        })),
       );
     } finally {
       setAnnouncementsLoading(false);
@@ -640,12 +788,12 @@ export const InstitutionAdminDashboard = () => {
 
   const markOneAnnouncementRead = (id: string) => {
     const readIds: string[] = JSON.parse(
-      localStorage.getItem('justcbt_read_announcements') || '[]'
+      localStorage.getItem('justcbt_read_announcements') || '[]',
     );
     if (!readIds.includes(id)) readIds.push(id);
     localStorage.setItem('justcbt_read_announcements', JSON.stringify(readIds));
     setAnnouncements((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, is_read: true } : a))
+      prev.map((a) => (a.id === id ? { ...a, is_read: true } : a)),
     );
   };
 
@@ -695,7 +843,7 @@ export const InstitutionAdminDashboard = () => {
     const rows = [
       'Session,Class,Students,Published,Notes',
       ...archivedResults.map(
-        (r) => `${r.session_name},"${r.class_name}",${r.student_count},${r.published_at},"${r.notes || ''}"`
+        (r) => `${r.session_name},"${r.class_name}",${r.student_count},${r.published_at},"${r.notes || ''}"`,
       ),
     ].join('\n');
     const blob = new Blob([rows], { type: 'text/csv' });
@@ -722,7 +870,7 @@ export const InstitutionAdminDashboard = () => {
     });
 
   const processLogo = async (
-    file: File
+    file: File,
   ): Promise<{ blob: Blob; previewUrl: string; warning: string | null }> => {
     const img = await fileToImage(file);
     const isSquare = Math.abs(img.width - img.height) < 2;
@@ -744,7 +892,7 @@ export const InstitutionAdminDashboard = () => {
     let blob: Blob | null = null;
     for (let i = 0; i < 8; i++) {
       blob = await new Promise<Blob | null>((res) =>
-        canvas.toBlob((b) => res(b), 'image/jpeg', quality)
+        canvas.toBlob((b) => res(b), 'image/jpeg', quality),
       );
       if (blob && blob.size <= MAX_LOGO_BYTES) break;
       quality -= 0.1;
@@ -893,7 +1041,7 @@ export const InstitutionAdminDashboard = () => {
         return { classCount: 0, subjectCount: 0, studentCount: 0 };
       }
     },
-    [institutionId, selectedSessionId]
+    [institutionId, selectedSessionId],
   );
 
   // ============================================
@@ -974,7 +1122,7 @@ export const InstitutionAdminDashboard = () => {
             exams_published: ex,
             total, status, workload,
           };
-        })
+        }),
       );
 
       setStats((prev) => ({
@@ -1085,7 +1233,6 @@ export const InstitutionAdminDashboard = () => {
       const { data, error } = await query.order('created_at', { ascending: false });
       if (error) throw error;
 
-      // IMPORTANT: preserve photo_url and fee fields via `...s`
       const mapped = (data || []).map((s: any) => ({
         ...s,
         first_name: s.profiles?.first_name || s.first_name || '',
@@ -1222,7 +1369,6 @@ export const InstitutionAdminDashboard = () => {
     try {
       if (!ctClassId || !ctTeacherId) throw new Error('Please select both a class and a teacher');
 
-      // Upsert: delete any existing class-teacher row for this class+session, then insert
       await supabase
         .from('class_teachers')
         .delete()
@@ -1339,7 +1485,7 @@ export const InstitutionAdminDashboard = () => {
       ]);
 
       const pendingInvites = inviteData?.filter(
-        (i) => i.status === 'active' && !i.is_used && i.role !== 'institution_admin'
+        (i) => i.status === 'active' && !i.is_used && i.role !== 'institution_admin',
       ).length || 0;
 
       const { data: creditData } = await supabase
@@ -1458,7 +1604,7 @@ export const InstitutionAdminDashboard = () => {
         s.last_name.toLowerCase().includes(term) ||
         s.student_id.toLowerCase().includes(term) ||
         (s.admission_number && s.admission_number.toLowerCase().includes(term)) ||
-        (s.matric_number && s.matric_number.toLowerCase().includes(term))
+        (s.matric_number && s.matric_number.toLowerCase().includes(term)),
       );
     }
     if (isSecondary && selectedClassFilter !== 'all')
@@ -1478,7 +1624,7 @@ export const InstitutionAdminDashboard = () => {
   // ============================================
   const showMessage = (
     type: 'success' | 'error' | 'info' | 'warning',
-    text: string, link?: string, linkLabel?: string
+    text: string, link?: string, linkLabel?: string,
   ) => {
     setMessage({ type, text, link, linkLabel });
     setTimeout(() => setMessage(null), link ? 60000 : 30000);
@@ -1569,7 +1715,7 @@ export const InstitutionAdminDashboard = () => {
 
       const newPassword = generateSecurePassword();
       const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
-        student.profile_id, { password: newPassword }
+        student.profile_id, { password: newPassword },
       );
       if (authError) console.warn('Auth update error:', authError);
 
@@ -2172,25 +2318,10 @@ export const InstitutionAdminDashboard = () => {
                       <p>Platform announcements, new features, and maintenance notices from JustCBT will appear here.</p>
                     </div>
                   ) : (
-                    <div className="notif-page-list">
-                      {announcements.map((a) => (
-                        <div key={a.id} className={`notif-page-item ${a.is_read ? '' : 'unread'}`} onClick={() => markOneAnnouncementRead(a.id)}>
-                          <div className="notif-page-icon">
-                            {a.category === 'maintenance' ? '🛠️' : a.category === 'feature' ? '✨' : a.category === 'alert' ? '⚠️' : '📢'}
-                          </div>
-                          <div className="notif-page-content">
-                            <p className="notif-page-title">
-                              {a.title}
-                              {!a.is_read && <span className="notif-page-badge">New</span>}
-                            </p>
-                            <p className="notif-page-body">{a.body}</p>
-                            <p className="notif-page-date">
-                              {new Date(a.created_at).toLocaleString('en-NG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <AnnouncementGroups
+                      announcements={announcements}
+                      onMarkRead={markOneAnnouncementRead}
+                    />
                   )}
                 </div>
               )}
@@ -3059,8 +3190,7 @@ export const InstitutionAdminDashboard = () => {
               {/* ---------- QR CODE ---------- */}
               {activeTab === 'attendance-qr' && institutionId && (
                 <div className="dashboard-section full-width">
-                  <QRDisplay
-                    institutionId={institutionId}
+                  <QRDisplay                    institutionId={institutionId}
                     schoolName={schoolSettings?.school_name || institution?.name || 'School'}
                     logoUrl={schoolSettings?.logo_url || institution?.logo_url}
                   />
@@ -3459,7 +3589,7 @@ export const InstitutionAdminDashboard = () => {
 function buildLoginSheetHTML(
   institutionName: string,
   className: string,
-  students: LoginSheetStudent[]
+  students: LoginSheetStudent[],
 ): string {
   const currentDate = new Date().toLocaleDateString('en-NG', {
     year: 'numeric', month: 'long', day: 'numeric',

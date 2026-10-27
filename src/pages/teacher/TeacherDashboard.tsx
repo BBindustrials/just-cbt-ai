@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DOMPurify from 'dompurify';
 import { supabase } from '../../services/supabase/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { QuestionBank } from './QuestionBank';
@@ -92,13 +93,25 @@ interface TodayStatus {
   minutes_early_leave: number;
 }
 
+type AnnouncementCategory = 'update' | 'maintenance' | 'feature' | 'alert';
+type AnnouncementSection =
+  | 'general'
+  | 'training'
+  | 'maintenance'
+  | 'billing'
+  | 'feature'
+  | 'alert';
+
 interface PlatformAnnouncement {
   id: string;
   title: string;
-  body: string;
+  body: string | null;
+  body_html: string | null;
+  section: AnnouncementSection;
+  is_pinned: boolean;
   created_at: string;
   is_read?: boolean;
-  category?: 'update' | 'maintenance' | 'feature' | 'alert';
+  category?: AnnouncementCategory;
 }
 
 interface MyClassInfo {
@@ -123,6 +136,133 @@ type Tab =
   | 'lesson-plans'
   | 'create-exam'
   | 'grade-exam';
+
+// ============================================
+// ANNOUNCEMENT GROUP CONFIG
+// ============================================
+const SECTION_META: Record<AnnouncementSection, { label: string; icon: string }> = {
+  alert:       { label: 'Critical Alerts',   icon: '⚠️' },
+  training:    { label: 'Teacher Training',  icon: '🎓' },
+  feature:     { label: 'New Features',      icon: '✨' },
+  billing:     { label: 'Billing & Credits', icon: '💳' },
+  maintenance: { label: 'Maintenance',       icon: '🛠️' },
+  general:     { label: 'General',           icon: '📢' },
+};
+
+const SECTION_ORDER: AnnouncementSection[] = [
+  'alert',
+  'training',
+  'feature',
+  'billing',
+  'maintenance',
+  'general',
+];
+
+// ============================================
+// GROUPED ANNOUNCEMENTS (teacher view)
+// ============================================
+const AnnouncementGroups = ({
+  announcements,
+  onMarkRead,
+}: {
+  announcements: PlatformAnnouncement[];
+  onMarkRead: (id: string) => void;
+}) => {
+  const grouped = announcements.reduce<Record<string, PlatformAnnouncement[]>>(
+    (acc, a) => {
+      const key = a.section || 'general';
+      (acc[key] ||= []).push(a);
+      return acc;
+    },
+    {},
+  );
+
+  // Pinned first within each group, then newest first
+  Object.keys(grouped).forEach((key) => {
+    grouped[key].sort((a, b) => {
+      if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  });
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggle = (id: string) =>
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  return (
+    <div className="ann-groups">
+      {SECTION_ORDER.filter((s) => grouped[s]?.length).map((section) => {
+        const meta = SECTION_META[section];
+        const items = grouped[section];
+        const hasUnread = items.some((a) => !a.is_read);
+
+        return (
+          <section key={section} className="ann-group">
+            <header className="ann-group-header">
+              <span className="ann-group-icon">{meta.icon}</span>
+              <h3>{meta.label}</h3>
+              <span className="ann-group-count">{items.length}</span>
+              {hasUnread && <span className="ann-group-unread-dot" />}
+            </header>
+
+            <div className="ann-group-list">
+              {items.map((a) => {
+                const isOpen = expanded[a.id] ?? false;
+                const rawHtml =
+                  a.body_html ||
+                  `<p>${(a.body || '').replace(/\n/g, '</p><p>')}</p>`;
+                const safeHtml = DOMPurify.sanitize(rawHtml);
+
+                return (
+                  <article
+                    key={a.id}
+                    className={`ann-item ${a.is_read ? '' : 'unread'} ${
+                      a.is_pinned ? 'pinned' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="ann-item-header"
+                      onClick={() => {
+                        toggle(a.id);
+                        if (!a.is_read) onMarkRead(a.id);
+                      }}
+                      aria-expanded={isOpen}
+                    >
+                      {a.is_pinned && (
+                        <span className="ann-pin-badge" title="Pinned">
+                          📌
+                        </span>
+                      )}
+                      <span className="ann-item-title">{a.title}</span>
+                      {!a.is_read && <span className="ann-new-dot" />}
+                      <span className="ann-item-date">
+                        {new Date(a.created_at).toLocaleDateString('en-NG', {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                      <span className={`ann-chevron ${isOpen ? 'open' : ''}`}>
+                        ▾
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        className="ann-item-body"
+                        dangerouslySetInnerHTML={{ __html: safeHtml }}
+                      />
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+};
 
 // ============================================
 // MAIN COMPONENT
@@ -250,7 +390,7 @@ export const TeacherDashboard = () => {
         console.error('❌ Error loading school settings:', error);
       }
     },
-    [institution?.name]
+    [institution?.name],
   );
 
   // ============================================
@@ -300,16 +440,19 @@ export const TeacherDashboard = () => {
   }, [user?.id, loadSchoolSettings]);
 
   // ============================================
-  // LOAD ANNOUNCEMENTS
+  // LOAD ANNOUNCEMENTS (rich text + sections + pinning)
   // ============================================
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementsLoading(true);
     try {
       const { data, error } = await supabase
         .from('platform_announcements')
-        .select('id, title, body, created_at, category')
+        .select(
+          'id, title, body, body_html, section, is_pinned, created_at, category',
+        )
+        .order('is_pinned', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(100);
 
       if (error) {
         setAnnouncements([
@@ -319,6 +462,11 @@ export const TeacherDashboard = () => {
             body:
               'Platform updates, new features, and maintenance notices will appear here. ' +
               "You'll also be able to receive targeted messages from your school.",
+            body_html:
+              '<p>Platform updates, new features, and maintenance notices will appear here. ' +
+              "You'll also be able to receive targeted messages from your school.</p>",
+            section: 'general',
+            is_pinned: false,
             created_at: new Date().toISOString(),
             is_read: false,
             category: 'update',
@@ -328,10 +476,15 @@ export const TeacherDashboard = () => {
       }
 
       const readIds: string[] = JSON.parse(
-        localStorage.getItem('justcbt_read_announcements') || '[]'
+        localStorage.getItem('justcbt_read_announcements') || '[]',
       );
       setAnnouncements(
-        (data || []).map((a: any) => ({ ...a, is_read: readIds.includes(a.id) }))
+        (data || []).map((a: any) => ({
+          ...a,
+          section: (a.section ?? 'general') as AnnouncementSection,
+          is_pinned: a.is_pinned ?? false,
+          is_read: readIds.includes(a.id),
+        })),
       );
     } finally {
       setAnnouncementsLoading(false);
@@ -348,12 +501,12 @@ export const TeacherDashboard = () => {
 
   const markOneAnnouncementRead = (id: string) => {
     const readIds: string[] = JSON.parse(
-      localStorage.getItem('justcbt_read_announcements') || '[]'
+      localStorage.getItem('justcbt_read_announcements') || '[]',
     );
     if (!readIds.includes(id)) readIds.push(id);
     localStorage.setItem('justcbt_read_announcements', JSON.stringify(readIds));
     setAnnouncements((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, is_read: true } : a))
+      prev.map((a) => (a.id === id ? { ...a, is_read: true } : a)),
     );
   };
 
@@ -398,7 +551,7 @@ export const TeacherDashboard = () => {
           id,
           class_id,
           classes:class_id ( id, name )
-        `
+        `,
         )
         .eq('teacher_id', user.id)
         .order('assigned_at', { ascending: false })
@@ -456,7 +609,7 @@ export const TeacherDashboard = () => {
             academic_sessions:academic_session_id (name),
             subjects:subject_id (id, name, code),
             classes:class_id (id, name, level, stream)
-          `
+          `,
           )
           .eq('teacher_id', user.id);
 
@@ -497,7 +650,7 @@ export const TeacherDashboard = () => {
             academic_session_id,
             academic_sessions:academic_session_id (name),
             courses:course_id (id, code, title, department_id, level_id)
-          `
+          `,
           )
           .eq('teacher_id', user.id);
 
@@ -581,7 +734,7 @@ export const TeacherDashboard = () => {
             gender,
             is_active,
             class_id
-          `
+          `,
           )
           .in('class_id', classIds)
           .eq('institution_id', institution.id)
@@ -642,7 +795,7 @@ export const TeacherDashboard = () => {
               is_active,
               department_id,
               level_id
-            `
+            `,
             )
             .in('department_id', deptIds)
             .in('level_id', levelIds)
@@ -707,7 +860,7 @@ export const TeacherDashboard = () => {
         (s) =>
           s.first_name.toLowerCase().includes(term) ||
           s.last_name.toLowerCase().includes(term) ||
-          s.student_id.toLowerCase().includes(term)
+          s.student_id.toLowerCase().includes(term),
       );
     }
     setFilteredStudents(filtered);
@@ -768,14 +921,14 @@ export const TeacherDashboard = () => {
           additionalInstructions: genConfig.additionalInstructions,
           examStandard: genConfig.examStandard,
         },
-        user?.id
+        user?.id,
       );
 
       setGeneratedContent(result.content);
       setShowGeneratedPreview(true);
       showMessage(
         'success',
-        `${generationType.replace('_', ' ')} generated successfully!`
+        `${generationType.replace('_', ' ')} generated successfully!`,
       );
     } catch (error: any) {
       showMessage('error', `Failed to generate: ${error.message}`);
@@ -870,7 +1023,6 @@ export const TeacherDashboard = () => {
         },
       ],
     },
-    // ---- Class Teacher group (only if this teacher is a class teacher) ----
     ...(myClass
       ? [
           {
@@ -1124,7 +1276,7 @@ export const TeacherDashboard = () => {
                       {todayStatus?.check_in_at
                         ? new Date(todayStatus.check_in_at).toLocaleTimeString(
                             'en-NG',
-                            { hour: '2-digit', minute: '2-digit' }
+                            { hour: '2-digit', minute: '2-digit' },
                           )
                         : '—'}
                       {todayStatus?.minutes_late > 0 &&
@@ -1133,7 +1285,7 @@ export const TeacherDashboard = () => {
                     <span>
                       {todayStatus?.check_out_at
                         ? `Checked out at ${new Date(
-                            todayStatus.check_out_at
+                            todayStatus.check_out_at,
                           ).toLocaleTimeString('en-NG', {
                             hour: '2-digit',
                             minute: '2-digit',
@@ -1317,7 +1469,7 @@ export const TeacherDashboard = () => {
                     }}
                     onToast={(
                       type: 'success' | 'error' | 'info' | 'warning',
-                      text: string
+                      text: string,
                     ) => showMessage(type, text)}
                   />
                 </div>
@@ -1357,43 +1509,10 @@ export const TeacherDashboard = () => {
                       </p>
                     </div>
                   ) : (
-                    <div className="notif-page-list">
-                      {announcements.map((a) => (
-                        <div
-                          key={a.id}
-                          className={`notif-page-item ${a.is_read ? '' : 'unread'}`}
-                          onClick={() => markOneAnnouncementRead(a.id)}
-                        >
-                          <div className="notif-page-icon">
-                            {a.category === 'maintenance'
-                              ? '🛠️'
-                              : a.category === 'feature'
-                              ? '✨'
-                              : a.category === 'alert'
-                              ? '⚠️'
-                              : '📢'}
-                          </div>
-                          <div className="notif-page-content">
-                            <p className="notif-page-title">
-                              {a.title}
-                              {!a.is_read && (
-                                <span className="notif-page-badge">New</span>
-                              )}
-                            </p>
-                            <p className="notif-page-body">{a.body}</p>
-                            <p className="notif-page-date">
-                              {new Date(a.created_at).toLocaleString('en-NG', {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <AnnouncementGroups
+                      announcements={announcements}
+                      onMarkRead={markOneAnnouncementRead}
+                    />
                   )}
                 </div>
               )}
@@ -1528,7 +1647,7 @@ export const TeacherDashboard = () => {
                         schoolName: schoolSettings?.school_name || institution.name,
                         address: schoolSettings?.address || '',
                         logoUrl: schoolSettings?.logo_url || null,
-                      }} 
+                      }}
                     />
                   )}
                 </div>

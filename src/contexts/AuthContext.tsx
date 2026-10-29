@@ -2,13 +2,22 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   ReactNode,
 } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase, withTimeout } from '../services/supabase/supabaseClient';
+import {
+  supabase,
+  withTimeout,
+  pruneStaleSupabaseTokens,
+  traceSignOut,
+} from '../services/supabase/supabaseClient';
 
+// ============================================
+// TYPES
+// ============================================
 interface AuthContextType {
   user: User | null;
   session: Session | null;
@@ -25,6 +34,9 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+// ============================================
+// PROVIDER
+// ============================================
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -33,123 +45,162 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<any | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
+  const mountedRef = useRef(true);
+  const bootstrapDoneRef = useRef(false);
+  const hydratedForUserRef = useRef<string | null>(null);
+
   // ============================================
   // FETCH PROFILE
   // ============================================
   const fetchUserProfile = useCallback(async (userId: string) => {
-    try {
-      console.log('🔍 Fetching profile for user:', userId);
+    if (hydratedForUserRef.current === userId) return;
 
+    try {
       const { data, error } = await withTimeout(
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .single(),
+        supabase.from('profiles').select('*').eq('id', userId).single(),
         8000,
-        'Fetch user profile'
+        'Fetch user profile',
       );
+
+      if (!mountedRef.current) return null;
 
       if (error) {
         console.error('❌ Error fetching user profile:', error);
         try {
-          const { data: { user: authUser } } = await withTimeout(
+          const { data: authData } = await withTimeout(
             supabase.auth.getUser(),
             8000,
-            'Fetch auth user'
+            'Fetch auth user',
           );
-          const fallbackRole = authUser?.user_metadata?.role || null;
-          setUserRole(fallbackRole);
-        } catch (fallbackErr) {
-          console.warn('⚠️ Fallback role lookup failed:', fallbackErr);
-          setUserRole(null);
+          if (mountedRef.current) {
+            setUserRole(authData?.user?.user_metadata?.role ?? null);
+          }
+        } catch {
+          if (mountedRef.current) setUserRole(null);
         }
         return null;
       }
 
-      console.log('✅ Profile fetched:', data);
-      setUserProfile(data);
-      setUserRole(data?.role || null);
+      if (!mountedRef.current) return null;
+
+      hydratedForUserRef.current = userId;
+      setUserProfile(data ?? null);
+      setUserRole(data?.role ?? null);
       return data;
-    } catch (error) {
-      console.error('❌ Error fetching user profile:', error);
+    } catch (err) {
+      console.error('❌ Error fetching user profile:', err);
       return null;
     }
   }, []);
 
   // ============================================
-  // AUTH STATE LISTENER
+  // BOOTSTRAP + LISTENER
   // ============================================
   useEffect(() => {
-    let mounted = true;
+    mountedRef.current = true;
 
-    // Safety net: if anything hangs, unblock the UI after 10s
+    // ---- DIAGNOSTICS FIRST ----
+    pruneStaleSupabaseTokens();
+    traceSignOut();
+
+    // Safety net
     const safetyTimeout = setTimeout(() => {
-      if (mounted) {
-        console.warn('⏱️ Auth initialization timed out — forcing ready');
+      if (mountedRef.current && !bootstrapDoneRef.current) {
+        console.warn('⏱️ Auth bootstrap safety timeout — releasing UI');
+        bootstrapDoneRef.current = true;
         setLoading(false);
         setAuthReady(true);
       }
     }, 10000);
 
-    // 1. Get initial session
-    withTimeout(supabase.auth.getSession(), 8000, 'Initial session')
-      .then(async ({ data: { session: initialSession } }) => {
-        if (!mounted) return;
-
-        console.log('📦 Initial session:', initialSession ? 'Found' : 'None');
-        setSession(initialSession);
-        setUser(initialSession?.user ?? null);
-
-        if (initialSession?.user) {
-          await fetchUserProfile(initialSession.user.id);
-        }
-
-        if (mounted) {
-          setLoading(false);
-          setAuthReady(true);
-          clearTimeout(safetyTimeout);
-        }
-      })
-      .catch((err) => {
-        console.error('❌ Initial session fetch failed:', err);
-        if (mounted) {
-          setLoading(false);
-          setAuthReady(true);
-          clearTimeout(safetyTimeout);
-        }
-      });
-
-    // 2. Listen for auth changes
+    // ---------- STEP 1: SUBSCRIBE ----------
     const { data: listener } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
-        if (!mounted) return;
-        console.log('🔄 Auth event:', event);
+        if (!mountedRef.current) return;
+
+        if (event === 'INITIAL_SESSION') return;
 
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           setSession(newSession);
           setUser(newSession?.user ?? null);
-
           if (newSession?.user) {
             await fetchUserProfile(newSession.user.id);
           }
+          if (!bootstrapDoneRef.current) {
+            bootstrapDoneRef.current = true;
+            clearTimeout(safetyTimeout);
+          }
           setAuthReady(true);
           setLoading(false);
-        } else if (event === 'SIGNED_OUT') {
+          return;
+        }
+
+        if (event === 'SIGNED_OUT') {
+          if (!bootstrapDoneRef.current) return;
+
+          // 🔊 Loud log — if this fires while you're mid-session,
+          // check the tracer output above to see WHO called signOut()
+          console.warn(
+            '%c🚨 SIGNED_OUT fired while app was active',
+            'background:#dc2626;color:#fff;padding:3px 8px;border-radius:4px;font-weight:bold;',
+            '— see the 🚪 tracer log above for the caller',
+          );
+
+          hydratedForUserRef.current = null;
           setSession(null);
           setUser(null);
           setUserProfile(null);
           setUserRole(null);
-          // ✅ FIX: Do NOT set authReady to false. Keep it true so the router doesn't hang.
-          setLoading(false); 
-        } else if (event === 'USER_UPDATED') {
-          setUser(newSession?.user ?? null);
+          setLoading(false);
+          return;
         }
-      }
+
+        if (event === 'USER_UPDATED') {
+          setUser(newSession?.user ?? null);
+          if (newSession?.user) {
+            hydratedForUserRef.current = null;
+            await fetchUserProfile(newSession.user.id);
+          }
+        }
+      },
     );
 
+    // ---------- STEP 2: READ PERSISTED SESSION ----------
+    (async () => {
+      try {
+        const {
+          data: { session: initialSession },
+        } = await withTimeout(supabase.auth.getSession(), 8000, 'Initial session');
+
+        if (!mountedRef.current) return;
+
+        if (!bootstrapDoneRef.current) {
+          setSession(initialSession);
+          setUser(initialSession?.user ?? null);
+
+          if (initialSession?.user) {
+            await fetchUserProfile(initialSession.user.id);
+          }
+
+          bootstrapDoneRef.current = true;
+          clearTimeout(safetyTimeout);
+          setLoading(false);
+          setAuthReady(true);
+        }
+      } catch (err) {
+        console.error('❌ Initial session fetch failed:', err);
+        if (mountedRef.current && !bootstrapDoneRef.current) {
+          bootstrapDoneRef.current = true;
+          clearTimeout(safetyTimeout);
+          setLoading(false);
+          setAuthReady(true);
+        }
+      }
+    })();
+
+    // ---------- CLEANUP ----------
     return () => {
-      mounted = false;
+      mountedRef.current = false;
       clearTimeout(safetyTimeout);
       listener.subscription.unsubscribe();
     };
@@ -158,22 +209,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // ============================================
   // SIGN OUT
   // ============================================
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
+    hydratedForUserRef.current = null;
+    setUser(null);
+    setSession(null);
+    setUserProfile(null);
+    setUserRole(null);
+
     try {
-      // ✅ FIX: Clear local state IMMEDIATELY so the UI redirects instantly.
-      setUser(null);
-      setSession(null);
-      setUserProfile(null);
-      setUserRole(null);
-      
-      // Then tell Supabase to destroy the session in the background
       await withTimeout(supabase.auth.signOut(), 8000, 'Sign out');
     } catch (err) {
-      console.warn('Sign out timed out — local state already cleared:', err);
+      console.warn('Sign out timed out or failed (local state cleared):', err);
     }
-  };
+  }, []);
 
-  const value = {
+  // ============================================
+  // VALUE
+  // ============================================
+  const value: AuthContextType = {
     user,
     session,
     loading,
@@ -183,11 +236,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     authReady,
   };
 
-  return (
-    <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
+// ============================================
+// HOOK
+// ============================================
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {

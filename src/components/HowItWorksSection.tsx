@@ -1,7 +1,7 @@
 import './HowItWorksSection.css';
 
 export default function HowItWorksSection() {
-  const videoId = "84JKLoRaWrE";
+  const videoId = "mkoMOc6Qxy0"; 
 
   return (
     <section className="section how-it-works-section" id="how-it-works">

@@ -1885,6 +1885,7 @@ export const InstitutionAdminDashboard = () => {
       const { error } = await supabase.from('teacher_subjects').insert({
         teacher_id: assignmentTeacherId, subject_id: assignmentSubjectId,
         class_id: assignmentClassId, academic_session_id: selectedSessionId,
+        institution_id: user?.id,
       });
       if (error) throw error;
       setAssignmentTeacherId(''); setAssignmentSubjectId(''); setAssignmentClassId('');
@@ -1903,6 +1904,7 @@ export const InstitutionAdminDashboard = () => {
       const { error } = await supabase.from('teacher_courses').insert({
         teacher_id: courseAssignmentTeacherId, course_id: courseAssignmentCourseId,
         academic_session_id: selectedSessionId,
+        institution_id: user?.id,
       });
       if (error) throw error;
       setCourseAssignmentTeacherId(''); setCourseAssignmentCourseId('');

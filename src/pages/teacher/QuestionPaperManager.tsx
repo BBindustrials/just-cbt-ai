@@ -774,7 +774,7 @@ export const QuestionPaperManager: React.FC<QuestionPaperManagerProps> = ({
   return (
     <div className="exam-manager">
       <div className="em-header">
-        <div className="em-header-left"><h2>📄 Question Paper Bank</h2><span className="exam-count">{papers.length} papers</span></div>
+        <div className="em-header-left"><h2>📄 Question Paper Bank for Schools without CBT centre</h2><span className="exam-count">{papers.length} papers</span></div>
         <button className="btn-primary" onClick={() => { resetForm(); setShowCreateModal(true); }}>+ Create Paper</button>
       </div>
 
@@ -796,10 +796,10 @@ export const QuestionPaperManager: React.FC<QuestionPaperManagerProps> = ({
               </div>
               <div className="exam-card-actions">
                 <button className="btn-sm btn-secondary" onClick={() => handlePreviewPaper(paper)}>👁️ View</button>
-                <button className="btn-sm btn-success" onClick={() => { setSelectedPaper(paper); setShowDownloadModal(true); }}>⬇️ Export</button>
+                <button className="btn-sm btn-success" onClick={() => { setSelectedPaper(paper); setShowDownloadModal(true); }}>⬇️ Download</button>
                 {paper.status === 'draft' && <button className="btn-sm btn-warning" onClick={() => handlePublishPaper(paper.id)}>Publish</button>}
                 <button className="btn-sm btn-primary" onClick={() => handleEditPaper(paper)}>✏️ Edit</button>
-                <button className="btn-sm btn-danger" onClick={() => handleDeletePaper(paper.id, paper.title)}>🗑️</button>
+                <button className="btn-sm btn-danger" onClick={() => handleDeletePaper(paper.id, paper.title)}>🗑️ Delete</button>
               </div>
             </div>
           ))}

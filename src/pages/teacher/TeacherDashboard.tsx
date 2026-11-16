@@ -1044,13 +1044,13 @@ export const TeacherDashboard = () => {
         { id: 'lesson-notes', label: 'Lesson Notes', icon: '📖' },
         { id: 'lesson-plans', label: 'Lesson Plans', icon: '📋' },
         { id: 'question-bank', label: 'Question Bank', icon: '📚' },
-        { id: 'question-papers', label: 'Question Papers', icon: '📄' },
       ],
     },
     {
       label: 'Exams & Results',
       tabs: [
-        { id: 'create-exam', label: 'Create Exam', icon: '📝' },
+        { id: 'question-papers', label: 'Question Papers', icon: '📄' },
+        { id: 'create-exam', label: 'Create CBT', icon: '📝' },
         { id: 'grade-exam', label: 'Grade & Results', icon: '📊' },
       ],
     },
@@ -1613,13 +1613,13 @@ export const TeacherDashboard = () => {
                         className="btn-primary"
                         onClick={() => navigateToQuestionBank('mcq')}
                       >
-                        📝 Generate Questions with AI
+                        📝 Generate MCQs Questions with AI
                       </button>
                       <button
                         className="btn-secondary"
                         onClick={() => navigateToQuestionBank('theory')}
                       >
-                        📖 Theory Questions
+                        📖 Generate Theory Questions with AI
                       </button>
                     </div>
                   </div>
